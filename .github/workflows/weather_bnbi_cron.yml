@@ -20,4 +20,4 @@ jobs:
         env:
           DISCORD_WEBHOOK_URL: ${{ secrets.DISCORD_WEBHOOK_URL }}
         run: |
-          python weather_bnbi_trigger.py --stations KROW,KLBB,KMAF --webhook-url "$DISCORD_WEBHOOK_URL"
+          python weather_BNBI_trigger.py --stations KROW,KLBB,KMAF --webhook-url "$DISCORD_WEBHOOK_URL"
