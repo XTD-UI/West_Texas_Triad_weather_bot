@@ -1,0 +1,23 @@
+name: Weather BNBI Triad Monitor
+
+on:
+  schedule:
+    - cron: '*/15 * * * *'  # Runs every 15 minutes
+  workflow_dispatch:
+
+jobs:
+  poll-and-alert:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - name: Install dependencies
+        run: pip install numpy
+      - name: Execute Triad Monitor
+        env:
+          DISCORD_WEBHOOK_URL: ${{ secrets.DISCORD_WEBHOOK_URL }}
+        run: |
+          python weather_bnbi_trigger.py --stations KROW,KLBB,KMAF --webhook-url "$DISCORD_WEBHOOK_URL"
