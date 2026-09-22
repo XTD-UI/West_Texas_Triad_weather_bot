@@ -279,3 +279,55 @@ def fetch_nws_station_data(station_id, limit=24):
     except Exception as e:
         print(f"[!] Warning: Failed fetching NOAA observations for {station_id}: {e}")
         return {"pressures": [], "gust": 0.0, "latest": {}}
+      def send_discord_alert(webhook_url, content):
+    if not webhook_url:
+        print("[!] No Discord webhook URL provided. Printing to console:")
+        print(content)
+        return False
+
+    payload = json.dumps({"content": content}).encode("utf-8")
+    req = urllib.request.Request(
+        webhook_url,
+        data=payload,
+        headers={
+            "Content-Type": "application/json",
+            "User-Agent": "WeatherBNBITriadMonitor/1.0"
+        }
+    )
+    try:
+        with urllib.request.urlopen(req, timeout=10) as response:
+            print(f"[+] Discord dispatch successful (Status {response.status}).")
+            return True
+    except Exception as e:
+        print(f"[!] Discord dispatch error: {e}")
+        return False
+
+def main():
+    parser = argparse.ArgumentParser(description="Atmospheric BNBI Triad Monitor")
+    parser.add_argument("--stations", default="KROW,KLBB,KMAF", help="Comma-separated station IDs")
+    parser.add_argument("--webhook-url", default=None, help="Discord Webhook URL")
+    args = parser.parse_args()
+
+    # Look for the webhook URL from CLI or environment
+    webhook_url = args.webhook_url or os.environ.get("DISCORD_WEBHOOK_URL") or os.environ.get("DISCORD_WEBHOOK_URL_2")
+
+    station_list = [s.strip().upper() for s in args.stations.split(",") if s.strip()]
+    print(f"[+] Initializing BNBI Triad Monitor across: {', '.join(station_list)}")
+
+    station_data = {}
+    for st in station_list:
+        print(f"[+] Fetching NOAA telemetry for {st}...")
+        station_data[st] = fetch_nws_station_data(st)
+
+    monitor = WeatherBNBITrigger()
+    triad_result = monitor.evaluate_triad(station_data)
+    message = monitor.format_discord_message(triad_result)
+
+    print("\n--- FORMATTED DISCORD PAYLOAD ---")
+    print(message)
+    print("---------------------------------\n")
+
+    send_discord_alert(webhook_url, message)
+
+if __name__ == "__main__":
+    main()
