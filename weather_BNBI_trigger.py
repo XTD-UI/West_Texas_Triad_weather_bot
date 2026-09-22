@@ -28,11 +28,6 @@ DEFAULT_TRIAD = ["KROW", "KLBB", "KMAF"]
 
 class WeatherBNBITrigger:
     def __init__(self, z0_baseline=0.75, window_samples=12, alert_threshold_m=3.0):
-        """
-        z0_baseline: Baseline atmospheric diurnal tide oscillation in hPa (~0.5 - 1.0 hPa).
-        window_samples: Number of rolling observation steps (e.g. 12 steps = ~1-2 hours of data).
-        alert_threshold_m: Kinetic momentum threshold for alert state transitions.
-        """
         self.z0_baseline = float(z0_baseline)
         self.window_samples = int(window_samples)
         self.alert_threshold_m = float(alert_threshold_m)
@@ -279,7 +274,9 @@ def fetch_nws_station_data(station_id, limit=24):
     except Exception as e:
         print(f"[!] Warning: Failed fetching NOAA observations for {station_id}: {e}")
         return {"pressures": [], "gust": 0.0, "latest": {}}
-      def send_discord_alert(webhook_url, content):
+
+
+def send_discord_alert(webhook_url, content):
     if not webhook_url:
         print("[!] No Discord webhook URL provided. Printing to console:")
         print(content)
@@ -302,13 +299,13 @@ def fetch_nws_station_data(station_id, limit=24):
         print(f"[!] Discord dispatch error: {e}")
         return False
 
+
 def main():
     parser = argparse.ArgumentParser(description="Atmospheric BNBI Triad Monitor")
     parser.add_argument("--stations", default="KROW,KLBB,KMAF", help="Comma-separated station IDs")
     parser.add_argument("--webhook-url", default=None, help="Discord Webhook URL")
     args = parser.parse_args()
 
-    # Look for the webhook URL from CLI or environment
     webhook_url = args.webhook_url or os.environ.get("DISCORD_WEBHOOK_URL") or os.environ.get("DISCORD_WEBHOOK_URL_2")
 
     station_list = [s.strip().upper() for s in args.stations.split(",") if s.strip()]
@@ -328,6 +325,7 @@ def main():
     print("---------------------------------\n")
 
     send_discord_alert(webhook_url, message)
+
 
 if __name__ == "__main__":
     main()
