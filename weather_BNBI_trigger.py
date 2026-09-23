@@ -254,18 +254,18 @@ def fetch_nws_station_data(station_id, limit=24):
                 baro = (props.get("barometricPressure") or {}).get("value")
                 slp = (props.get("seaLevelPressure") or {}).get("value")
                 
-                p_val = None
+               p_val = None
                 if slp is not None:
                     p_val = slp / 100.0
-                elif baro is not None and (baro / 100.0) > 900.0:
-                    p_val = baro / 100.0
                 else:
-                    # Extracts altimeter from raw METAR text (e.g. "A3018" -> 30.18 inHg -> 1022.0 hPa)
+                    # Extracts sea-level altimeter from raw METAR (e.g. "A3018" -> 1022.0 hPa)
                     raw_msg = str(props.get("rawMessage") or "")
                     m_alt = re.search(r'\bA(\d{4})\b', raw_msg)
                     if m_alt:
                         inhg = float(m_alt.group(1)) / 100.0
                         p_val = inhg * 33.8639
+                    elif baro is not None and (baro / 100.0) > 980.0:
+                        p_val = baro / 100.0
 
                 if p_val is not None and not np.isnan(p_val):
                     pressures.append(p_val)
