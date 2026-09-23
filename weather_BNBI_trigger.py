@@ -254,20 +254,20 @@ def fetch_nws_station_data(station_id, limit=24):
                 baro = (props.get("barometricPressure") or {}).get("value")
                 slp = (props.get("seaLevelPressure") or {}).get("value")
                 
-               p_val = None
-                if slp is not None:
+                p_val = None
+                # Priority 1: Extract METAR sea-level altimeter (e.g. "A3018" -> 1022.0 hPa)
+                raw_msg = str(props.get("rawMessage") or "")
+                m_alt = re.search(r'\bA(\d{4})\b', raw_msg)
+                if m_alt:
+                    inhg = float(m_alt.group(1)) / 100.0
+                    p_val = inhg * 33.8639
+                elif slp is not None:
                     p_val = slp / 100.0
-                else:
-                    # Extracts sea-level altimeter from raw METAR (e.g. "A3018" -> 1022.0 hPa)
-                    raw_msg = str(props.get("rawMessage") or "")
-                    m_alt = re.search(r'\bA(\d{4})\b', raw_msg)
-                    if m_alt:
-                        inhg = float(m_alt.group(1)) / 100.0
-                        p_val = inhg * 33.8639
-                    elif baro is not None and (baro / 100.0) > 980.0:
-                        p_val = baro / 100.0
+                elif baro is not None and (baro / 100.0) > 980.0:
+                    p_val = baro / 100.0
 
-                if p_val is not None and not np.isnan(p_val):
+                # Reject any outlier raw station pressure (< 970 hPa) to prevent downward spikes
+                if p_val is not None and not np.isnan(p_val) and 970.0 <= p_val <= 1050.0:
                     pressures.append(p_val)
 
                 gust = (props.get("windGust") or {}).get("value")
@@ -291,7 +291,7 @@ def render_triad_dashboard(station_data, triad_result, output_filename="triad_da
     import matplotlib.dates as mdates
 
     fig = plt.figure(figsize=(13, 7.5), facecolor='#12151c')
-    gs = fig.add_gridspec(2, 2, width_ratios=[1.1, 1.4], height_ratios=[1, 1])
+    gs = fig.add_gridspec(2, 2, width_ratios=[1.1, 1.4], height_ratios=)
 
     # 1. Panel 1 (Left): Spatial Triad Map & Gradient Vector
     ax_map = fig.add_subplot(gs[:, 0], facecolor='#1a1f2c')
@@ -303,7 +303,7 @@ def render_triad_dashboard(station_data, triad_result, output_filename="triad_da
 
     # Draw Triangle
     tri_x = [coords["KROW"][0], coords["KLBB"][0], coords["KMAF"][0], coords["KROW"][0]]
-    tri_y = [coords["KROW"][1], coords["KLBB"][1], coords["KMAF"][1], coords["KROW"][1]]
+    tri_y = [coords["KROW"], coords["KLBB"], coords["KMAF"], coords["KROW"]]
     ax_map.plot(tri_x, tri_y, color='#455a64', linestyle='--', lw=1.5, zorder=1)
 
     # Plot Stations with V-based colors
@@ -332,7 +332,7 @@ def render_triad_dashboard(station_data, triad_result, output_filename="triad_da
     ax_map.grid(True, linestyle=':', color='#37474f', alpha=0.5)
 
     # 2. Panel 2 (Top Right): Bounded Balance Bars (V in [-1, +1])
-    ax_bars = fig.add_subplot(gs[0, 1], facecolor='#1a1f2c')
+    ax_bars = fig.add_subplot(gs, facecolor='#1a1f2c')
     stations = ["KROW", "KLBB", "KMAF"]
     v_vals = [triad_result["stations"][s]["metrics"]["v_sys"] for s in stations]
     bar_colors = ['#29b6f6' if v >= 0 else '#ff5252' for v in v_vals]
@@ -350,7 +350,7 @@ def render_triad_dashboard(station_data, triad_result, output_filename="triad_da
     ax_bars.grid(True, linestyle=':', color='#37474f', alpha=0.4)
 
     # 3. Panel 3 (Bottom Right): 24-Hour Observation Pressure Waveforms
-    ax_lines = fig.add_subplot(gs[1, 1], facecolor='#1a1f2c')
+    ax_lines = fig.add_subplot(gs, facecolor='#1a1f2c')
     line_colors = {"KROW": "#00e676", "KLBB": "#ba68c8", "KMAF": "#ffb74d"}
 
     for st_id, color in line_colors.items():
@@ -372,7 +372,7 @@ def render_triad_dashboard(station_data, triad_result, output_filename="triad_da
     fig.text(0.5, 0.015, f"REGIONAL STATUS: {triad_result['triad_status']}  |  M_net: {triad_result['m_net']:.4f}  |  NOAA NWS TELEMETRY",
              ha='center', fontsize=9, color='#90a4ae', weight='bold')
 
-    plt.tight_layout(rect=[0, 0.03, 1, 0.97])
+    plt.tight_layout(rect=)
     plt.savefig(output_filename, dpi=160, facecolor=fig.get_facecolor(), bbox_inches='tight')
     plt.close()
     return output_filename
