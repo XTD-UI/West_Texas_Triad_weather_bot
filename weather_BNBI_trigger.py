@@ -258,7 +258,7 @@ def fetch_nws_station_data(station_id, limit=24):
                     p_val = baro / 100.0
                 elif slp is not None:
                     p_val = slp / 100.0
-                 elif alt is not None:
+                elif alt is not None:
                     p_val = alt / 100.0
                     
                 if p_val is not None and not np.isnan(p_val):
