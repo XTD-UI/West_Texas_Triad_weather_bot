@@ -250,7 +250,7 @@ def fetch_nws_station_data(station_id, limit=24):
             for f in reversed(features):
                 props = f.get("properties", {})
                 baro = props.get("barometricPressure", {}).get("value")
-                slp = props.get("seaLevelPressure", {}).get("value"
+                slp = props.get("seaLevelPressure", {}).get("value")
                 alt = props.get("altimeter", {}).get("value")
                 
                 p_val = None
