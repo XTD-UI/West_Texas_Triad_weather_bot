@@ -18,6 +18,7 @@ Formalizes atmospheric state transitions via the Triadic Operator (P+, P-, Z0):
 import os
 import sys
 import json
+import re
 import argparse
 from datetime import datetime, timezone
 import urllib.request
@@ -248,28 +249,34 @@ def fetch_nws_station_data(station_id, limit=24):
             latest_obs = {}
 
             for f in reversed(features):
-                props = f.get("properties", {})
-                baro = props.get("barometricPressure", {}).get("value")
-                slp = props.get("seaLevelPressure", {}).get("value")
-                alt = props.get("altimeter", {}).get("value")
+                props = f.get("properties") or {}
+                
+                baro = (props.get("barometricPressure") or {}).get("value")
+                slp = (props.get("seaLevelPressure") or {}).get("value")
                 
                 p_val = None
-                if baro is not None:
-                    p_val = baro / 100.0
-                elif slp is not None:
+                if slp is not None:
                     p_val = slp / 100.0
-                elif alt is not None:
-                    p_val = alt / 100.0
-                    
+                elif baro is not None and (baro / 100.0) > 900.0:
+                    p_val = baro / 100.0
+                else:
+                    # Extracts altimeter from raw METAR text (e.g. "A3018" -> 30.18 inHg -> 1022.0 hPa)
+                    raw_msg = str(props.get("rawMessage") or "")
+                    m_alt = re.search(r'\bA(\d{4})\b', raw_msg)
+                    if m_alt:
+                        inhg = float(m_alt.group(1)) / 100.0
+                        p_val = inhg * 33.8639
+
                 if p_val is not None and not np.isnan(p_val):
                     pressures.append(p_val)
-                    
-                gust = props.get("windGust", {}).get("value")
+
+                gust = (props.get("windGust") or {}).get("value")
                 if gust is not None:
-                    gust_ms = gust / 3.6 if props.get("windGust", {}).get("unitCode") == "wmoUnit:km_h-1" else gust
+                    unit = (props.get("windGust") or {}).get("unitCode", "")
+                    gust_ms = gust / 3.6 if "km_h" in unit else gust
                     if gust_ms > max_gust:
                         max_gust = gust_ms
-                        
+
             if features:
                 latest_obs = features[0].get("properties", {})
 
