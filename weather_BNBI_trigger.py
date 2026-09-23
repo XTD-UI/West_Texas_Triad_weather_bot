@@ -250,13 +250,16 @@ def fetch_nws_station_data(station_id, limit=24):
             for f in reversed(features):
                 props = f.get("properties", {})
                 baro = props.get("barometricPressure", {}).get("value")
-                slp = props.get("seaLevelPressure", {}).get("value")
+                slp = props.get("seaLevelPressure", {}).get("value"
+                alt = props.get("altimeter", {}).get("value")
                 
                 p_val = None
                 if baro is not None:
                     p_val = baro / 100.0
                 elif slp is not None:
                     p_val = slp / 100.0
+                 elif alt is not None:
+                    p_val = alt / 100.0
                     
                 if p_val is not None and not np.isnan(p_val):
                     pressures.append(p_val)
