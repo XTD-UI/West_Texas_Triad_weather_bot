@@ -435,7 +435,7 @@ def render_triad_dashboard(station_data, triad_result, output_filename="triad_da
             ax_lines.plot(x_pts, pressures, label=st_id, color=color, lw=2.2)
 
     ax_lines.tick_params(colors='#90a4ae')
-    for s in ax_lines.spines.values(): s.set_color('#3747
+    for s in ax_lines.spines.values(): s.set_color('#37474f')
     for s in ax_lines.spines.values(): s.set_color('#37474f')
     ax_lines.grid(True, linestyle=':', color='#37474f', alpha=0.4)
 
