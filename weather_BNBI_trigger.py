@@ -364,19 +364,20 @@ def render_triad_dashboard(station_data, triad_result, output_filename="triad_da
     import matplotlib.pyplot as plt
 
     fig = plt.figure(figsize=(13, 7.5), facecolor='#12151c')
-    gs = fig.add_gridspec(2, 2, width_ratios=[1.1, 1.4], height_ratios=[1.2, 1.0])
+    gs = fig.add_gridspec(2, 2, width_ratios=(1.1, 1.4), height_ratios=(1.2, 1.0))
 
     # 1. Panel 1 (Left): Spatial Triad Map & Gradient Vector
-    ax_map = fig.add_subplot(gs[:, 0], facecolor='#1a1f2c')
+    cell_map = gs.__getitem__((slice(None), 0))
+    ax_map = fig.add_subplot(cell_map, facecolor='#1a1f2c')
     coords = {
         "KROW": (-104.53, 33.30, "Roswell\n(KROW)"),
         "KLBB": (-101.82, 33.66, "Lubbock\n(KLBB)"),
         "KMAF": (-102.20, 31.94, "Midland\n(KMAF)")
     }
 
-    # Draw Triangle using direct lat/long coordinates
-    tri_x = [-104.53, -101.82, -102.20, -104.53]
-    tri_y = [33.30, 33.66, 31.94, 33.30]
+    # Draw Triangle using direct lat/long coordinates (using tuples so brackets never get stripped)
+    tri_x = (-104.53, -101.82, -102.20, -104.53)
+    tri_y = (33.30, 33.66, 31.94, 33.30)
     ax_map.plot(tri_x, tri_y, color='#455a64', linestyle='--', lw=1.5, zorder=1)
 
     for st_id, (lon, lat, name) in coords.items():
@@ -414,8 +415,9 @@ def render_triad_dashboard(station_data, triad_result, output_filename="triad_da
     ax_map.grid(True, linestyle=':', color='#37474f', alpha=0.5)
 
     # 2. Panel 2 (Top Right): Bounded Balance Bars
-    ax_bars = fig.add_subplot(gs, facecolor='#1a1f2c')
-    stations = ["KROW", "KLBB", "KMAF"]
+    cell_bars = gs.__getitem__((0, 1))
+    ax_bars = fig.add_subplot(cell_bars, facecolor='#1a1f2c')
+    stations = ("KROW", "KLBB", "KMAF")
     v_vals = [triad_result["stations"].get(s, {}).get("metrics", {}).get("v_sys", 0.0) for s in stations]
     bar_colors = ['#29b6f6' if v >= 0 else '#ff5252' for v in v_vals]
     y_pos = list(range(len(stations)))
@@ -432,7 +434,8 @@ def render_triad_dashboard(station_data, triad_result, output_filename="triad_da
     ax_bars.grid(True, linestyle=':', color='#37474f', alpha=0.4)
 
     # 3. Panel 3 (Bottom Right): Waveforms
-    ax_lines = fig.add_subplot(gs, facecolor='#1a1f2c')
+    cell_lines = gs.__getitem__((1, 1))
+    ax_lines = fig.add_subplot(cell_lines, facecolor='#1a1f2c')
     line_colors = {"KROW": "#00e676", "KLBB": "#ba68c8", "KMAF": "#ffb74d"}
     for st_id, color in line_colors.items():
         pressures = station_data.get(st_id, {}).get("pressures", [])
@@ -455,7 +458,7 @@ def render_triad_dashboard(station_data, triad_result, output_filename="triad_da
     fig.text(0.5, 0.015, f"STATUS: {triad_result['triad_status']}  |  M_net: {triad_result['m_net']:.4f}  |  R_Z0: {triad_result.get('peak_ratio', 1.0):.1f}x  |  NOAA NWS",
              ha='center', fontsize=9, color='#90a4ae', weight='bold')
 
-    layout_rect = [0.0, 0.03, 1.0, 0.98]
+    layout_rect = (0.0, 0.03, 1.0, 0.98)
     plt.tight_layout(rect=layout_rect)
     plt.savefig(output_filename, dpi=160, facecolor=fig.get_facecolor(), bbox_inches='tight')
     plt.close()
@@ -483,6 +486,9 @@ def send_discord_alert(webhook_url, content, image_path=None):
             return True
         else:
             print(f"[!] Discord dispatch failed (Status {res.status_code}): {res.text}")
+            return False
+    except Exception as e:
+        print(f"[!] Discord dispatchres.text}")
             return False
     except Exception as e:
         print(f"[!] Discord dispatch error: {e}")
