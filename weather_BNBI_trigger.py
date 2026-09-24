@@ -3,15 +3,19 @@
 BNBI ATMOSPHERIC EXTENSION: TRIADIC WEATHER TRIGGER & MESOSCALE STRAIN MONITOR
 Target System: NOAA National Weather Service (NWS) Automated Surface Observations
 Author: Tod Kizer
+Mathematical Framework: Baseline-Normalized Balance Index (BNBI)
 ==============================================================================
 Formalizes atmospheric state transitions via the Triadic Operator (P+, P-, Z0):
   - Primary Variable: Barometric Pressure Tendency (hPa / mb)
   - Secondary Multiplier: Wind Gust Kinematics (m/s)
   - States:
+      * State W-P0 (Acute Precursor Compression / Severe Strain): R_Z0 >= 4.0x, |V| < 0.20
+      * State W-P1 (Precursor Strain Watch / Bottleneck Alert):   R_Z0 >= 2.2x, |V| < 0.18
       * State W-D1 (Severe Cyclogenesis / Convective Drop Alert): V <= -0.20, M >= 3.0
       * State W-I1 (High-Velocity Frontal Surge / Wake Jump):     V >= +0.20, M >= 3.0
-      * State W-A  (Active Dynamic Circulation):                M >= 1.5, |V| < 0.20
-      * State W-B  (Barometric Baseline / Quiescent High):       M < 1.0, |V| < 0.15
+      * State W-A  (Active Dynamic Circulation):                 M >= 1.5, |V| < 0.20
+      * State W-B  (Barometric Baseline / Quiescent High):       M < 1.0, |V| < 0.15, R_Z0 < 1.8
+      * State W-T  (Transitional / Diurnal Tidal Drift):         Ambient Solar Tide
 ==============================================================================
 """
 
@@ -26,6 +30,7 @@ import urllib.error
 import numpy as np
 
 DEFAULT_TRIAD = ["KROW", "KLBB", "KMAF"]
+
 
 class WeatherBNBITrigger:
     def __init__(self, z0_baseline=0.75, window_samples=12, alert_threshold_m=3.0):
@@ -44,8 +49,10 @@ class WeatherBNBITrigger:
                 "p_plus": 0.0,
                 "p_minus": 0.0,
                 "z0_dynamic": 0.0,
+                "ratio_z0": 1.0,
                 "v_sys": 0.0,
                 "m_sys": 0.0,
+                "v_dot": 0.0,
                 "delta_total": 0.0,
                 "sample_count": n
             }
@@ -64,14 +71,28 @@ class WeatherBNBITrigger:
         denom = p_plus + p_minus + z0_ref
         v_sys = (p_plus - p_minus) / denom if denom != 0 else 0.0
         m_sys = abs(p_plus - p_minus) / z0_ref
+        ratio_z0 = z0_dyn / z0_ref
+
+        # Compute prior sub-window (2 steps back) to determine phase trajectory (V_dot)
+        v_dot = 0.0
+        if n >= self.window_samples + 2:
+            win_prev = p_arr[-self.window_samples - 2 : -2]
+            deltas_prev = np.diff(win_prev)
+            p_plus_prev = float(np.sum(np.maximum(deltas_prev, 0.0)))
+            p_minus_prev = float(np.sum(np.abs(np.minimum(deltas_prev, 0.0))))
+            denom_prev = p_plus_prev + p_minus_prev + z0_ref
+            v_prev = (p_plus_prev - p_minus_prev) / denom_prev if denom_prev != 0 else 0.0
+            v_dot = v_sys - v_prev
 
         return {
             "p_current": float(p_arr[-1]),
             "p_plus": round(p_plus, 4),
             "p_minus": round(p_minus, 4),
             "z0_dynamic": round(z0_dyn, 4),
+            "ratio_z0": round(float(ratio_z0), 2),
             "v_sys": round(float(np.clip(v_sys, -1.0, 1.0)), 4),
             "m_sys": round(float(m_sys), 4),
+            "v_dot": round(float(v_dot), 4),
             "delta_total": round(float(p_arr[-1] - win[0]), 4),
             "sample_count": len(win)
         }
@@ -79,6 +100,8 @@ class WeatherBNBITrigger:
     def evaluate_state(self, metrics, gust_speed_ms=0.0):
         v = metrics["v_sys"]
         m = metrics["m_sys"]
+        ratio_z0 = metrics.get("ratio_z0", 1.0)
+        v_dot = metrics.get("v_dot", 0.0)
         
         gust_amplified = False
         effective_m = m
@@ -87,62 +110,99 @@ class WeatherBNBITrigger:
             effective_m = m * gust_factor
             gust_amplified = True
 
-        if v <= -0.20 and effective_m >= self.alert_threshold_m:
+        # 1. State W-P0: Acute Atmospheric Kinetic Compression (Precursor Surge Spike)
+        if ratio_z0 >= 4.0 and abs(v) < 0.20:
+            return {
+                "state_code": "State W-P0",
+                "verdict": "Acute Kinetic Precursor Alert",
+                "flag": "ACUTE_PRECURSOR_COMPRESSION",
+                "severity": "CRITICAL",
+                "color": 0xFF00FF,  # Magenta
+                "phase": f"Extreme micro-pressure fluctuation ({ratio_z0:.1f}x Z0 floor, V={v:+.3f})",
+                "outlook": "Severe atmospheric kinetic strain accumulating under confinement; rapid cyclogenesis or gust front breakout imminent.",
+                "effective_m": round(effective_m, 2),
+                "gust_amplified": gust_amplified
+            }
+
+        # 2. State W-P1: Precursor Confinement Watch (Early Warning Bottleneck)
+        elif ratio_z0 >= 2.2 and abs(v) < 0.18:
+            return {
+                "state_code": "State W-P1",
+                "verdict": "Precursor Atmospheric Strain Watch",
+                "flag": "PRECURSOR_STRAIN_WATCH",
+                "severity": "WARNING",
+                "color": 0xFFFF00,  # Yellow
+                "phase": f"Precursor noise amplification ({ratio_z0:.1f}x Z0 floor, V={v:+.3f}, V_dot={v_dot:+.3f})",
+                "outlook": "Elevated kinetic micro-fluctuation outpacing net displacement; monitor for directional pressure breakout.",
+                "effective_m": round(effective_m, 2),
+                "gust_amplified": gust_amplified
+            }
+
+        # 3. State W-D1: Severe Cyclogenesis / Convective Drop Alert
+        elif v <= -0.20 and effective_m >= self.alert_threshold_m:
             return {
                 "state_code": "State W-D1",
                 "verdict": "Severe Cyclogenesis / Convective Drop Alert",
                 "flag": "CONVECTIVE_DEEPENING",
                 "severity": "CRITICAL",
-                "color": 0xFF0000,
-                "phase": f"Acute barometric evacuation (V={v:+.3f}, M={effective_m:.2f})",
-                "outlook": "Approaching squall line, mesolow inflow, or rapid cyclogenesis.",
+                "color": 0xFF0000,  # Red
+                "phase": f"Acute barometric evacuation (V={v:+.3f}, M={effective_m:.2f}, V_dot={v_dot:+.3f})",
+                "outlook": "Approaching squall line, mesolow inflow, or rapid cyclogenesis; severe turbulence/wind shift likely.",
                 "effective_m": round(effective_m, 2),
                 "gust_amplified": gust_amplified
             }
+
+        # 4. State W-I1: High-Velocity Frontal Surge / Wake Jump
         elif v >= 0.20 and effective_m >= self.alert_threshold_m:
             return {
                 "state_code": "State W-I1",
                 "verdict": "High-Velocity Frontal Surge / Wake Jump",
                 "flag": "FRONTAL_SURGE",
                 "severity": "CRITICAL",
-                "color": 0x0055FF,
-                "phase": f"Sharp density current / pressure jump (V={v:+.3f}, M={effective_m:.2f})",
+                "color": 0x0055FF,  # Deep Blue
+                "phase": f"Sharp density current / pressure jump (V={v:+.3f}, M={effective_m:.2f}, V_dot={v_dot:+.3f})",
                 "outlook": "Cold front boundary, thunderstorm outflow gust front, or wake high passage.",
                 "effective_m": round(effective_m, 2),
                 "gust_amplified": gust_amplified
             }
+
+        # 5. State W-A: Active Dynamic Circulation
         elif effective_m >= 1.5:
             return {
                 "state_code": "State W-A",
                 "verdict": "Active Dynamic Circulation",
                 "flag": "DYNAMIC_CIRCULATION",
                 "severity": "ELEVATED",
-                "color": 0xFFA500,
+                "color": 0xFFA500,  # Orange
                 "phase": f"Sustained mesoscale momentum (V={v:+.3f}, M={effective_m:.2f})",
                 "outlook": "Active synoptic gradient winds, frontal mixing, or passing trough.",
                 "effective_m": round(effective_m, 2),
                 "gust_amplified": gust_amplified
             }
-        elif effective_m < 1.0 and abs(v) < 0.15:
+
+        # 6. State W-B: Barometric Baseline / Quiescent High
+        elif effective_m < 1.0 and abs(v) < 0.15 and ratio_z0 < 1.8:
             return {
                 "state_code": "State W-B",
                 "verdict": "Barometric Baseline / Quiescent High",
                 "flag": "QUIESCENT_EQUILIBRIUM",
                 "severity": "NOMINAL",
-                "color": 0x00FF00,
-                "phase": f"Atmospheric isobaric equilibrium (V={v:+.3f}, M={effective_m:.2f})",
+                "color": 0x00FF00,  # Green
+                "phase": f"Atmospheric isobaric equilibrium (V={v:+.3f}, M={effective_m:.2f}, R_Z0={ratio_z0:.1f}x)",
                 "outlook": "Stable high pressure ridge or calm ambient airmass.",
                 "effective_m": round(effective_m, 2),
                 "gust_amplified": gust_amplified
             }
+
+        # 7. State W-T: Transitional Diurnal Tidal Drift
         else:
             return {
                 "state_code": "State W-T",
                 "verdict": "Transitional / Diurnal Tidal Drift",
                 "flag": "TRANSITIONAL_DRIFT",
                 "severity": "LOW",
-                "color": 0x808080,
-                "phase": f"Diurnal tidal fluctuation (V={v:+.3f}, M={effective_m:.2f})",
+                "color": 0x808080,  # Gray
+                "phase": f"Diurnal tidal fluctuation (V={v:+.3f}, M={effective_m:.2f}, R_Z0={ratio_z0:.1f}x)",
                 "outlook": "Ambient thermal solar tide oscillation within baseline bounds.",
                 "effective_m": round(effective_m, 2),
                 "gust_amplified": gust_amplified
@@ -152,6 +212,8 @@ class WeatherBNBITrigger:
         station_evals = {}
         v_list = []
         m_list = []
+        r_list = []
+        v_dot_list = []
         p_latest = []
 
         for station_id, data in station_data_map.items():
@@ -166,16 +228,23 @@ class WeatherBNBITrigger:
             }
             v_list.append(metrics["v_sys"])
             m_list.append(metrics["m_sys"])
+            r_list.append(metrics["ratio_z0"])
+            v_dot_list.append(metrics["v_dot"])
             p_latest.append(metrics["p_current"])
 
         v_net = float(np.mean(v_list)) if v_list else 0.0
         m_net = float(np.mean(m_list)) if m_list else 0.0
+        peak_ratio = float(np.max(r_list)) if r_list else 1.0
+        v_dot_net = float(np.mean(v_dot_list)) if v_dot_list else 0.0
         p_gradient = float(np.max(p_latest) - np.min(p_latest)) if p_latest else 0.0
         v_divergence = float(np.max(v_list) - np.min(v_list)) if v_list else 0.0
 
         if any(s["state"]["severity"] == "CRITICAL" for s in station_evals.values()):
             triad_status = "CRITICAL (Mesoscale Disruption Detected)"
             triad_color = 0xFF0000
+        elif any(s["state"]["severity"] == "WARNING" for s in station_evals.values()):
+            triad_status = "WARNING (Precursor Atmospheric Strain Detected)"
+            triad_color = 0xFFFF00
         elif any(s["state"]["severity"] == "ELEVATED" for s in station_evals.values()):
             triad_status = "ELEVATED (Mesoscale Gradient Active)"
             triad_color = 0xFFA500
@@ -187,6 +256,8 @@ class WeatherBNBITrigger:
             "stations": station_evals,
             "v_net": round(v_net, 4),
             "m_net": round(m_net, 4),
+            "peak_ratio": round(peak_ratio, 2),
+            "v_dot_net": round(v_dot_net, 4),
             "p_gradient_hpa": round(p_gradient, 2),
             "v_divergence": round(v_divergence, 4),
             "triad_status": triad_status,
@@ -199,6 +270,8 @@ class WeatherBNBITrigger:
         status = triad_result["triad_status"]
         v_net = triad_result["v_net"]
         m_net = triad_result["m_net"]
+        r_peak = triad_result.get("peak_ratio", 1.0)
+        v_dot = triad_result.get("v_dot_net", 0.0)
         grad = triad_result["p_gradient_hpa"]
         div = triad_result["v_divergence"]
 
@@ -206,8 +279,9 @@ class WeatherBNBITrigger:
             f"**AUTOMATED ATMOSPHERIC BNBI TRIAD MONITOR ({t_str} UTC)**",
             "```text",
             f"Regional Status     : {status}",
-            f"Triad Network V_net : {v_net:+.4f} (Bounded [-1, +1])",
+            f"Triad Network V_net : {v_net:+.4f} (Bounded [-1, +1]) | V_dot: {v_dot:+.4f}",
             f"Triad Network M_net : {m_net:.4f}",
+            f"Precursor Ratio R_Z0: {r_peak:.2f}x Baseline (Alert Floor: 2.2x)",
             f"Spatial Gradient ΔP : {grad:.2f} hPa (Max Triad Delta)",
             f"Directional Spread  : {div:.4f} (V Divergence)",
             "-------------------------------------------------------------",
@@ -220,7 +294,7 @@ class WeatherBNBITrigger:
             gust_str = f" | Gust: {info['gust_ms']:.1f} m/s" if info["gust_ms"] > 0 else ""
             lines.append(
                 f"[{st_id}] {st['state_code']} ({st['verdict']})\n"
-                f"  P: {m['p_current']:.1f} hPa | V: {m['v_sys']:+.3f} | M: {m['m_sys']:.2f}{gust_str}\n"
+                f"  P: {m['p_current']:.1f} hPa | V: {m['v_sys']:+.3f} (V_dot: {m['v_dot']:+.3f}) | M: {m['m_sys']:.2f} | R_Z0: {m['ratio_z0']:.1f}x{gust_str}\n"
                 f"  Phase: {st['phase']}"
             )
 
@@ -255,7 +329,6 @@ def fetch_nws_station_data(station_id, limit=24):
                 slp = (props.get("seaLevelPressure") or {}).get("value")
                 
                 p_val = None
-                # Priority 1: Extract METAR sea-level altimeter (e.g. "A3018" -> 1022.0 hPa)
                 raw_msg = str(props.get("rawMessage") or "")
                 m_alt = re.search(r'\bA(\d{4})\b', raw_msg)
                 if m_alt:
@@ -266,7 +339,6 @@ def fetch_nws_station_data(station_id, limit=24):
                 elif baro is not None and (baro / 100.0) > 980.0:
                     p_val = baro / 100.0
 
-                # Reject outlier raw station pressure (< 970 hPa) to prevent downward spikes
                 if p_val is not None and not np.isnan(p_val) and 970.0 <= p_val <= 1050.0:
                     pressures.append(p_val)
 
@@ -305,17 +377,28 @@ def render_triad_dashboard(station_data, triad_result, output_filename="triad_da
 
     # Draw Triangle
     tri_x = [coords["KROW"][0], coords["KLBB"][0], coords["KMAF"][0], coords["KROW"][0]]
-    tri_y = [coords["KROW"][1], coords["KLBB"][1], coords["KMAF"][1], coords["KROW"][1]]
+    tri_y = [coords["KROW"], coords["KLBB"], coords["KMAF"], coords["KROW"]]
     ax_map.plot(tri_x, tri_y, color='#455a64', linestyle='--', lw=1.5, zorder=1)
 
-    # Plot Stations with V-based colors
+    # Plot Stations with State-based colors
     for st_id, (lon, lat, name) in coords.items():
         st_info = triad_result["stations"].get(st_id, {})
         v_val = st_info.get("metrics", {}).get("v_sys", 0.0)
         p_val = st_info.get("metrics", {}).get("p_current", 1013.0)
+        st_code = st_info.get("state", {}).get("state_code", "")
 
-        # Color: Blue for positive surge, Red for convective drop, Green for neutral
-        node_color = '#00e676' if abs(v_val) < 0.15 else ('#29b6f6' if v_val > 0 else '#ff5252')
+        # Highlight Precursor Warning in Gold/Yellow or Magenta
+        if "W-P0" in st_code:
+            node_color = '#e040fb'  # Magenta for Acute Precursor
+        elif "W-P1" in st_code:
+            node_color = '#ffd700'  # Gold for Precursor Watch
+        elif "W-D1" in st_code:
+            node_color = '#ff5252'  # Red for Convective drop
+        elif "W-I1" in st_code:
+            node_color = '#29b6f6'  # Blue for surge
+        else:
+            node_color = '#00e676' if abs(v_val) < 0.15 else ('#29b6f6' if v_val > 0 else '#ff5252')
+
         ax_map.scatter(lon, lat, color=node_color, s=260, edgecolors='white', lw=1.5, zorder=3)
 
         label_text = f"{name}\n{p_val:.1f} hPa\nV: {v_val:+.2f}"
@@ -334,7 +417,7 @@ def render_triad_dashboard(station_data, triad_result, output_filename="triad_da
     ax_map.grid(True, linestyle=':', color='#37474f', alpha=0.5)
 
     # 2. Panel 2 (Top Right): Bounded Balance Bars (V in [-1, +1])
-    ax_bars = fig.add_subplot(gs[0, 1], facecolor='#1a1f2c')
+    ax_bars = fig.add_subplot(gs, facecolor='#1a1f2c')
     stations = ["KROW", "KLBB", "KMAF"]
     v_vals = [triad_result["stations"].get(s, {}).get("metrics", {}).get("v_sys", 0.0) for s in stations]
     bar_colors = ['#29b6f6' if v >= 0 else '#ff5252' for v in v_vals]
@@ -352,7 +435,7 @@ def render_triad_dashboard(station_data, triad_result, output_filename="triad_da
     ax_bars.grid(True, linestyle=':', color='#37474f', alpha=0.4)
 
     # 3. Panel 3 (Bottom Right): 24-Hour Observation Pressure Waveforms
-    ax_lines = fig.add_subplot(gs[1, 1], facecolor='#1a1f2c')
+    ax_lines = fig.add_subplot(gs, facecolor='#1a1f2c')
     line_colors = {"KROW": "#00e676", "KLBB": "#ba68c8", "KMAF": "#ffb74d"}
 
     for st_id, color in line_colors.items():
@@ -371,10 +454,10 @@ def render_triad_dashboard(station_data, triad_result, output_filename="triad_da
     for text in legend.get_texts(): text.set_color('#cfd8dc')
 
     # Overall Footer Disclaimer
-    fig.text(0.5, 0.015, f"REGIONAL STATUS: {triad_result['triad_status']}  |  M_net: {triad_result['m_net']:.4f}  |  NOAA NWS TELEMETRY",
+    fig.text(0.5, 0.015, f"STATUS: {triad_result['triad_status']}  |  M_net: {triad_result['m_net']:.4f}  |  R_Z0: {triad_result.get('peak_ratio', 1.0):.1f}x  |  NOAA NWS",
              ha='center', fontsize=9, color='#90a4ae', weight='bold')
 
-    plt.tight_layout(rect=[0, 0.03, 1, 0.98])
+    plt.tight_layout(rect=)
     plt.savefig(output_filename, dpi=160, facecolor=fig.get_facecolor(), bbox_inches='tight')
     plt.close()
     return output_filename
