@@ -117,7 +117,7 @@ class WeatherBNBITrigger:
                 "verdict": "Acute Kinetic Precursor Alert",
                 "flag": "ACUTE_PRECURSOR_COMPRESSION",
                 "severity": "CRITICAL",
-                "color": 0xFF00FF,  # Magenta
+                "color": 0xFF00FF,
                 "phase": f"Extreme micro-pressure fluctuation ({ratio_z0:.1f}x Z0 floor, V={v:+.3f})",
                 "outlook": "Severe atmospheric kinetic strain accumulating under confinement; rapid cyclogenesis or gust front breakout imminent.",
                 "effective_m": round(effective_m, 2),
@@ -131,7 +131,7 @@ class WeatherBNBITrigger:
                 "verdict": "Precursor Atmospheric Strain Watch",
                 "flag": "PRECURSOR_STRAIN_WATCH",
                 "severity": "WARNING",
-                "color": 0xFFFF00,  # Yellow
+                "color": 0xFFFF00,
                 "phase": f"Precursor noise amplification ({ratio_z0:.1f}x Z0 floor, V={v:+.3f}, V_dot={v_dot:+.3f})",
                 "outlook": "Elevated kinetic micro-fluctuation outpacing net displacement; monitor for directional pressure breakout.",
                 "effective_m": round(effective_m, 2),
@@ -145,7 +145,7 @@ class WeatherBNBITrigger:
                 "verdict": "Severe Cyclogenesis / Convective Drop Alert",
                 "flag": "CONVECTIVE_DEEPENING",
                 "severity": "CRITICAL",
-                "color": 0xFF0000,  # Red
+                "color": 0xFF0000,
                 "phase": f"Acute barometric evacuation (V={v:+.3f}, M={effective_m:.2f}, V_dot={v_dot:+.3f})",
                 "outlook": "Approaching squall line, mesolow inflow, or rapid cyclogenesis; severe turbulence/wind shift likely.",
                 "effective_m": round(effective_m, 2),
@@ -159,7 +159,7 @@ class WeatherBNBITrigger:
                 "verdict": "High-Velocity Frontal Surge / Wake Jump",
                 "flag": "FRONTAL_SURGE",
                 "severity": "CRITICAL",
-                "color": 0x0055FF,  # Deep Blue
+                "color": 0x0055FF,
                 "phase": f"Sharp density current / pressure jump (V={v:+.3f}, M={effective_m:.2f}, V_dot={v_dot:+.3f})",
                 "outlook": "Cold front boundary, thunderstorm outflow gust front, or wake high passage.",
                 "effective_m": round(effective_m, 2),
@@ -173,7 +173,7 @@ class WeatherBNBITrigger:
                 "verdict": "Active Dynamic Circulation",
                 "flag": "DYNAMIC_CIRCULATION",
                 "severity": "ELEVATED",
-                "color": 0xFFA500,  # Orange
+                "color": 0xFFA500,
                 "phase": f"Sustained mesoscale momentum (V={v:+.3f}, M={effective_m:.2f})",
                 "outlook": "Active synoptic gradient winds, frontal mixing, or passing trough.",
                 "effective_m": round(effective_m, 2),
@@ -187,7 +187,7 @@ class WeatherBNBITrigger:
                 "verdict": "Barometric Baseline / Quiescent High",
                 "flag": "QUIESCENT_EQUILIBRIUM",
                 "severity": "NOMINAL",
-                "color": 0x00FF00,  # Green
+                "color": 0x00FF00,
                 "phase": f"Atmospheric isobaric equilibrium (V={v:+.3f}, M={effective_m:.2f}, R_Z0={ratio_z0:.1f}x)",
                 "outlook": "Stable high pressure ridge or calm ambient airmass.",
                 "effective_m": round(effective_m, 2),
@@ -201,7 +201,7 @@ class WeatherBNBITrigger:
                 "verdict": "Transitional / Diurnal Tidal Drift",
                 "flag": "TRANSITIONAL_DRIFT",
                 "severity": "LOW",
-                "color": 0x808080,  # Gray
+                "color": 0x808080,
                 "phase": f"Diurnal tidal fluctuation (V={v:+.3f}, M={effective_m:.2f}, R_Z0={ratio_z0:.1f}x)",
                 "outlook": "Ambient thermal solar tide oscillation within baseline bounds.",
                 "effective_m": round(effective_m, 2),
@@ -362,7 +362,6 @@ def render_triad_dashboard(station_data, triad_result, output_filename="triad_da
     import matplotlib
     matplotlib.use("Agg")
     import matplotlib.pyplot as plt
-    import matplotlib.dates as mdates
 
     fig = plt.figure(figsize=(13, 7.5), facecolor='#12151c')
     gs = fig.add_gridspec(2, 2, width_ratios=[1.1, 1.4], height_ratios=[1.2, 1.0])
@@ -375,32 +374,28 @@ def render_triad_dashboard(station_data, triad_result, output_filename="triad_da
         "KMAF": (-102.20, 31.94, "Midland\n(KMAF)")
     }
 
-    # Draw Triangle
     tri_x = [coords["KROW"][0], coords["KLBB"][0], coords["KMAF"][0], coords["KROW"][0]]
     tri_y = [coords["KROW"], coords["KLBB"], coords["KMAF"], coords["KROW"]]
     ax_map.plot(tri_x, tri_y, color='#455a64', linestyle='--', lw=1.5, zorder=1)
 
-    # Plot Stations with State-based colors
     for st_id, (lon, lat, name) in coords.items():
         st_info = triad_result["stations"].get(st_id, {})
         v_val = st_info.get("metrics", {}).get("v_sys", 0.0)
         p_val = st_info.get("metrics", {}).get("p_current", 1013.0)
         st_code = st_info.get("state", {}).get("state_code", "")
 
-        # Highlight Precursor Warning in Gold/Yellow or Magenta
         if "W-P0" in st_code:
-            node_color = '#e040fb'  # Magenta for Acute Precursor
+            node_color = '#e040fb'
         elif "W-P1" in st_code:
-            node_color = '#ffd700'  # Gold for Precursor Watch
+            node_color = '#ffd700'
         elif "W-D1" in st_code:
-            node_color = '#ff5252'  # Red for Convective drop
+            node_color = '#ff5252'
         elif "W-I1" in st_code:
-            node_color = '#29b6f6'  # Blue for surge
+            node_color = '#29b6f6'
         else:
             node_color = '#00e676' if abs(v_val) < 0.15 else ('#29b6f6' if v_val > 0 else '#ff5252')
 
         ax_map.scatter(lon, lat, color=node_color, s=260, edgecolors='white', lw=1.5, zorder=3)
-
         label_text = f"{name}\n{p_val:.1f} hPa\nV: {v_val:+.2f}"
         offset_y = 0.22 if "KLBB" in st_id else (-0.32 if "KMAF" in st_id else 0.0)
         offset_x = -0.35 if "KROW" in st_id else 0.18
@@ -410,18 +405,15 @@ def render_triad_dashboard(station_data, triad_result, output_filename="triad_da
     ax_map.set_title("SPATIAL TRIAD ATMOSPHERIC TENSOR", color='#64b5f6', fontsize=11, weight='bold', pad=10)
     ax_map.set_xlim(-105.2, -101.0)
     ax_map.set_ylim(31.2, 34.4)
-    ax_map.set_xlabel("Longitude (°W)", color='#90a4ae', fontsize=9)
-    ax_map.set_ylabel("Latitude (°N)", color='#90a4ae', fontsize=9)
     ax_map.tick_params(colors='#90a4ae')
     for s in ax_map.spines.values(): s.set_color('#37474f')
     ax_map.grid(True, linestyle=':', color='#37474f', alpha=0.5)
 
-    # 2. Panel 2 (Top Right): Bounded Balance Bars (V in [-1, +1])
+    # 2. Panel 2 (Top Right): Bounded Balance Bars
     ax_bars = fig.add_subplot(gs, facecolor='#1a1f2c')
     stations = ["KROW", "KLBB", "KMAF"]
     v_vals = [triad_result["stations"].get(s, {}).get("metrics", {}).get("v_sys", 0.0) for s in stations]
     bar_colors = ['#29b6f6' if v >= 0 else '#ff5252' for v in v_vals]
-
     y_pos = list(range(len(stations)))
     ax_bars.barh(y_pos, v_vals, color=bar_colors, height=0.5, edgecolor='#cfd8dc', lw=1)
     ax_bars.axvline(0, color='#90a4ae', linestyle='--', lw=1)
@@ -429,35 +421,27 @@ def render_triad_dashboard(station_data, triad_result, output_filename="triad_da
     ax_bars.set_yticklabels([f"{s} (Roswell)" if s=="KROW" else (f"{s} (Lubbock)" if s=="KLBB" else f"{s} (Midland)") for s in stations],
                             color='#cfd8dc', fontsize=10, weight='bold')
     ax_bars.set_xlim(-1.05, 1.05)
-    ax_bars.set_title(f"DIRECTIONAL BALANCE INDEX V ∈ [-1, +1] | Net: {triad_result['v_net']:+.3f}", color='#64b5f6', fontsize=11, weight='bold', pad=8)
     ax_bars.tick_params(colors='#90a4ae')
     for s in ax_bars.spines.values(): s.set_color('#37474f')
     ax_bars.grid(True, linestyle=':', color='#37474f', alpha=0.4)
 
-    # 3. Panel 3 (Bottom Right): 24-Hour Observation Pressure Waveforms
+    # 3. Panel 3 (Bottom Right): Waveforms
     ax_lines = fig.add_subplot(gs, facecolor='#1a1f2c')
     line_colors = {"KROW": "#00e676", "KLBB": "#ba68c8", "KMAF": "#ffb74d"}
-
     for st_id, color in line_colors.items():
         pressures = station_data.get(st_id, {}).get("pressures", [])
         if pressures:
             x_pts = range(len(pressures))
             ax_lines.plot(x_pts, pressures, label=st_id, color=color, lw=2.2)
 
-    ax_lines.set_title(f"24-STEP PRESSURE TRAJECTORIES (ΔP: {triad_result['p_gradient_hpa']:.2f} hPa)", color='#64b5f6', fontsize=11, weight='bold', pad=8)
-    ax_lines.set_ylabel("Pressure (hPa)", color='#90a4ae', fontsize=9)
-    ax_lines.set_xlabel("Observation Steps (Past 24 Observations)", color='#90a4ae', fontsize=9)
     ax_lines.tick_params(colors='#90a4ae')
+    for s in ax_lines.spines.values(): s.set_color('#3747
     for s in ax_lines.spines.values(): s.set_color('#37474f')
     ax_lines.grid(True, linestyle=':', color='#37474f', alpha=0.4)
-    legend = ax_lines.legend(facecolor='#12151c', edgecolor='#37474f', fontsize=9)
-    for text in legend.get_texts(): text.set_color('#cfd8dc')
 
-    # Overall Footer Disclaimer
-    fig.text(0.5, 0.015, f"STATUS: {triad_result['triad_status']}  |  M_net: {triad_result['m_net']:.4f}  |  R_Z0: {triad_result.get('peak_ratio', 1.0):.1f}x  |  NOAA NWS",
-             ha='center', fontsize=9, color='#90a4ae', weight='bold')
-
-    plt.tight_layout(rect=)
+    # Clean layout execution
+    layout_rect = [0.0, 0.03, 1.0, 0.98]
+    plt.tight_layout(rect=layout_rect)
     plt.savefig(output_filename, dpi=160, facecolor=fig.get_facecolor(), bbox_inches='tight')
     plt.close()
     return output_filename
