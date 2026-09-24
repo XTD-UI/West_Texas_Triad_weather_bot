@@ -488,7 +488,7 @@ def send_discord_alert(webhook_url, content, image_path=None):
             print(f"[!] Discord dispatch failed (Status {res.status_code}): {res.text}")
             return False
     except Exception as e:
-        print(f"[!] Discord dispatchres.text}")
+        print(f"[!] Discord dispatch failed (Status {res.status_code}): {res.text}")
             return False
     except Exception as e:
         print(f"[!] Discord dispatch error: {e}")
