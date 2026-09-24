@@ -458,4 +458,64 @@ def render_triad_dashboard(station_data, triad_result, output_filename="triad_da
     plt.tight_layout(rect=layout_rect)
     plt.savefig(output_filename, dpi=160, facecolor=fig.get_facecolor(), bbox_inches='tight')
     plt.close()
-    return output_filename
+    return output_filenamedef send_discord_alert(webhook_url, content, image_path=None):
+    if not webhook_url or not str(webhook_url).strip():
+        print("[!] DISCORD_WEBHOOK_URL is empty or not set. Printing to console:")
+        print(content)
+        return False
+
+    import requests
+    try:
+        if image_path and os.path.exists(image_path):
+            with open(image_path, "rb") as f:
+                data = {"payload_json": json.dumps({"content": content})}
+                files = {"file": ("triad_dashboard.png", f, "image/png")}
+                res = requests.post(webhook_url, data=data, files=files, timeout=15)
+        else:
+            res = requests.post(webhook_url, json={"content": content}, timeout=10)
+
+        if res.status_code in [200, 204]:
+            print(f"[+] Discord dispatch successful (Status {res.status_code}).")
+            return True
+        else:
+            print(f"[!] Discord dispatch failed (Status {res.status_code}): {res.text}")
+            return False
+    except Exception as e:
+        print(f"[!] Discord dispatch error: {e}")
+        return False
+
+
+def main():
+    parser = argparse.ArgumentParser(description="Atmospheric BNBI Triad Monitor")
+    parser.add_argument("--stations", default="KROW,KLBB,KMAF", help="Comma-separated station IDs")
+    parser.add_argument("--webhook-url", default=None, help="Discord Webhook URL")
+    args = parser.parse_args()
+
+    webhook_url = args.webhook_url or os.environ.get("DISCORD_WEBHOOK_URL") or os.environ.get("DISCORD_WEBHOOK_URL_2")
+
+    station_list = [s.strip().upper() for s in args.stations.split(",") if s.strip()]
+    print(f"[+] Initializing BNBI Triad Monitor across: {', '.join(station_list)}")
+
+    station_data = {}
+    for st in station_list:
+        print(f"[+] Fetching NOAA telemetry for {st}...")
+        station_data[st] = fetch_nws_station_data(st)
+
+    monitor = WeatherBNBITrigger()
+    triad_result = monitor.evaluate_triad(station_data)
+    message = monitor.format_discord_message(triad_result)
+
+    print("\n--- FORMATTED DISCORD PAYLOAD ---")
+    print(message)
+    print("---------------------------------\n")
+
+    # Render Visual Dashboard Image Card
+    print("[+] Rendering Atmospheric Triad Dashboard Image...")
+    image_file = render_triad_dashboard(station_data, triad_result)
+
+    # Dispatch Text + Image Embed to Discord
+    send_discord_alert(webhook_url, message, image_path=image_file)
+
+
+if __name__ == "__main__":
+    main()
