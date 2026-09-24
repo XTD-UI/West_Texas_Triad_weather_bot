@@ -385,13 +385,13 @@ def render_triad_dashboard(station_data, triad_result, output_filename="triad_da
         st_code = st_info.get("state", {}).get("state_code", "")
 
         if "W-P0" in st_code:
-            node_color = '#e040fb'
+            node_color = '#e040fb'  # Magenta for Acute Precursor
         elif "W-P1" in st_code:
-            node_color = '#ffd700'
+            node_color = '#ffd700'  # Gold for Precursor Watch
         elif "W-D1" in st_code:
-            node_color = '#ff5252'
+            node_color = '#ff5252'  # Red for Convective drop
         elif "W-I1" in st_code:
-            node_color = '#29b6f6'
+            node_color = '#29b6f6'  # Blue for Surge
         else:
             node_color = '#00e676' if abs(v_val) < 0.15 else ('#29b6f6' if v_val > 0 else '#ff5252')
 
@@ -405,8 +405,11 @@ def render_triad_dashboard(station_data, triad_result, output_filename="triad_da
     ax_map.set_title("SPATIAL TRIAD ATMOSPHERIC TENSOR", color='#64b5f6', fontsize=11, weight='bold', pad=10)
     ax_map.set_xlim(-105.2, -101.0)
     ax_map.set_ylim(31.2, 34.4)
+    ax_map.set_xlabel("Longitude (°W)", color='#90a4ae', fontsize=9)
+    ax_map.set_ylabel("Latitude (°N)", color='#90a4ae', fontsize=9)
     ax_map.tick_params(colors='#90a4ae')
-    for s in ax_map.spines.values(): s.set_color('#37474f')
+    for s in ax_map.spines.values():
+        s.set_color('#37474f')
     ax_map.grid(True, linestyle=':', color='#37474f', alpha=0.5)
 
     # 2. Panel 2 (Top Right): Bounded Balance Bars
@@ -418,11 +421,13 @@ def render_triad_dashboard(station_data, triad_result, output_filename="triad_da
     ax_bars.barh(y_pos, v_vals, color=bar_colors, height=0.5, edgecolor='#cfd8dc', lw=1)
     ax_bars.axvline(0, color='#90a4ae', linestyle='--', lw=1)
     ax_bars.set_yticks(y_pos)
-    ax_bars.set_yticklabels([f"{s} (Roswell)" if s=="KROW" else (f"{s} (Lubbock)" if s=="KLBB" else f"{s} (Midland)") for s in stations],
+    ax_bars.set_yticklabels([f"{s} (Roswell)" if s == "KROW" else (f"{s} (Lubbock)" if s == "KLBB" else f"{s} (Midland)") for s in stations],
                             color='#cfd8dc', fontsize=10, weight='bold')
     ax_bars.set_xlim(-1.05, 1.05)
+    ax_bars.set_title(f"DIRECTIONAL BALANCE INDEX V ∈ [-1, +1] | Net: {triad_result['v_net']:+.3f}", color='#64b5f6', fontsize=11, weight='bold', pad=8)
     ax_bars.tick_params(colors='#90a4ae')
-    for s in ax_bars.spines.values(): s.set_color('#37474f')
+    for s in ax_bars.spines.values():
+        s.set_color('#37474f')
     ax_bars.grid(True, linestyle=':', color='#37474f', alpha=0.4)
 
     # 3. Panel 3 (Bottom Right): Waveforms
@@ -434,73 +439,23 @@ def render_triad_dashboard(station_data, triad_result, output_filename="triad_da
             x_pts = range(len(pressures))
             ax_lines.plot(x_pts, pressures, label=st_id, color=color, lw=2.2)
 
+    ax_lines.set_title(f"24-STEP PRESSURE TRAJECTORIES (ΔP: {triad_result['p_gradient_hpa']:.2f} hPa)", color='#64b5f6', fontsize=11, weight='bold', pad=8)
+    ax_lines.set_ylabel("Pressure (hPa)", color='#90a4ae', fontsize=9)
+    ax_lines.set_xlabel("Observation Steps (Past 24 Observations)", color='#90a4ae', fontsize=9)
     ax_lines.tick_params(colors='#90a4ae')
-    for s in ax_lines.spines.values(): s.set_color('#37474f')
-    for s in ax_lines.spines.values(): s.set_color('#37474f')
+    for s in ax_lines.spines.values():
+        s.set_color('#37474f')
     ax_lines.grid(True, linestyle=':', color='#37474f', alpha=0.4)
+    legend = ax_lines.legend(facecolor='#12151c', edgecolor='#37474f', fontsize=9)
+    for text in legend.get_texts():
+        text.set_color('#cfd8dc')
 
-    # Clean layout execution
+    # Overall Footer Disclaimer
+    fig.text(0.5, 0.015, f"STATUS: {triad_result['triad_status']}  |  M_net: {triad_result['m_net']:.4f}  |  R_Z0: {triad_result.get('peak_ratio', 1.0):.1f}x  |  NOAA NWS",
+             ha='center', fontsize=9, color='#90a4ae', weight='bold')
+
     layout_rect = [0.0, 0.03, 1.0, 0.98]
     plt.tight_layout(rect=layout_rect)
     plt.savefig(output_filename, dpi=160, facecolor=fig.get_facecolor(), bbox_inches='tight')
     plt.close()
     return output_filename
-
-
-def send_discord_alert(webhook_url, content, image_path=None):
-    if not webhook_url:
-        print("[!] No Discord webhook URL provided. Printing to console:")
-        print(content)
-        return False
-
-    import requests
-    try:
-        if image_path and os.path.exists(image_path):
-            with open(image_path, "rb") as f:
-                payload = {"content": content}
-                files = {"file": ("triad_dashboard.png", f, "image/png")}
-                res = requests.post(webhook_url, data=payload, files=files, timeout=15)
-        else:
-            res = requests.post(webhook_url, json={"content": content}, timeout=10)
-
-        print(f"[+] Discord dispatch successful (Status {res.status_code}).")
-        return res.status_code in [200, 204]
-    except Exception as e:
-        print(f"[!] Discord dispatch error: {e}")
-        return False
-
-
-def main():
-    parser = argparse.ArgumentParser(description="Atmospheric BNBI Triad Monitor")
-    parser.add_argument("--stations", default="KROW,KLBB,KMAF", help="Comma-separated station IDs")
-    parser.add_argument("--webhook-url", default=None, help="Discord Webhook URL")
-    args = parser.parse_args()
-
-    webhook_url = args.webhook_url or os.environ.get("DISCORD_WEBHOOK_URL") or os.environ.get("DISCORD_WEBHOOK_URL_2")
-
-    station_list = [s.strip().upper() for s in args.stations.split(",") if s.strip()]
-    print(f"[+] Initializing BNBI Triad Monitor across: {', '.join(station_list)}")
-
-    station_data = {}
-    for st in station_list:
-        print(f"[+] Fetching NOAA telemetry for {st}...")
-        station_data[st] = fetch_nws_station_data(st)
-
-    monitor = WeatherBNBITrigger()
-    triad_result = monitor.evaluate_triad(station_data)
-    message = monitor.format_discord_message(triad_result)
-
-    print("\n--- FORMATTED DISCORD PAYLOAD ---")
-    print(message)
-    print("---------------------------------\n")
-
-    # Render Visual Dashboard Image Card
-    print("[+] Rendering Atmospheric Triad Dashboard Image...")
-    image_file = render_triad_dashboard(station_data, triad_result)
-
-    # Dispatch Text + Image Embed to Discord
-    send_discord_alert(webhook_url, message, image_path=image_file)
-
-
-if __name__ == "__main__":
-    main()
