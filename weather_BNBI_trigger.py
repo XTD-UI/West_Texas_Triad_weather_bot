@@ -374,10 +374,9 @@ def render_triad_dashboard(station_data, triad_result, output_filename="triad_da
         "KMAF": (-102.20, 31.94, "Midland\n(KMAF)")
     }
 
-   # Draw Triangle using direct lat/long coordinates
+    # Draw Triangle using direct lat/long coordinates
     tri_x = [-104.53, -101.82, -102.20, -104.53]
     tri_y = [33.30, 33.66, 31.94, 33.30]
-    ax_map.plot(tri_x, tri_y, color='#455a64', linestyle='--', lw=1.5, zorder=1)
     ax_map.plot(tri_x, tri_y, color='#455a64', linestyle='--', lw=1.5, zorder=1)
 
     for st_id, (lon, lat, name) in coords.items():
