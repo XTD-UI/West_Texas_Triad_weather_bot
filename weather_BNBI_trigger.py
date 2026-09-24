@@ -117,7 +117,7 @@ class WeatherBNBITrigger:
                 "verdict": "Acute Kinetic Precursor Alert",
                 "flag": "ACUTE_PRECURSOR_COMPRESSION",
                 "severity": "CRITICAL",
-                "color": 0xFF00FF,
+                "color": 0xFF00FF,  # Magenta
                 "phase": f"Extreme micro-pressure fluctuation ({ratio_z0:.1f}x Z0 floor, V={v:+.3f})",
                 "outlook": "Severe atmospheric kinetic strain accumulating under confinement; rapid cyclogenesis or gust front breakout imminent.",
                 "effective_m": round(effective_m, 2),
@@ -131,7 +131,7 @@ class WeatherBNBITrigger:
                 "verdict": "Precursor Atmospheric Strain Watch",
                 "flag": "PRECURSOR_STRAIN_WATCH",
                 "severity": "WARNING",
-                "color": 0xFFFF00,
+                "color": 0xFFFF00,  # Yellow
                 "phase": f"Precursor noise amplification ({ratio_z0:.1f}x Z0 floor, V={v:+.3f}, V_dot={v_dot:+.3f})",
                 "outlook": "Elevated kinetic micro-fluctuation outpacing net displacement; monitor for directional pressure breakout.",
                 "effective_m": round(effective_m, 2),
@@ -145,7 +145,7 @@ class WeatherBNBITrigger:
                 "verdict": "Severe Cyclogenesis / Convective Drop Alert",
                 "flag": "CONVECTIVE_DEEPENING",
                 "severity": "CRITICAL",
-                "color": 0xFF0000,
+                "color": 0xFF0000,  # Red
                 "phase": f"Acute barometric evacuation (V={v:+.3f}, M={effective_m:.2f}, V_dot={v_dot:+.3f})",
                 "outlook": "Approaching squall line, mesolow inflow, or rapid cyclogenesis; severe turbulence/wind shift likely.",
                 "effective_m": round(effective_m, 2),
@@ -159,7 +159,7 @@ class WeatherBNBITrigger:
                 "verdict": "High-Velocity Frontal Surge / Wake Jump",
                 "flag": "FRONTAL_SURGE",
                 "severity": "CRITICAL",
-                "color": 0x0055FF,
+                "color": 0x0055FF,  # Deep Blue
                 "phase": f"Sharp density current / pressure jump (V={v:+.3f}, M={effective_m:.2f}, V_dot={v_dot:+.3f})",
                 "outlook": "Cold front boundary, thunderstorm outflow gust front, or wake high passage.",
                 "effective_m": round(effective_m, 2),
@@ -173,7 +173,7 @@ class WeatherBNBITrigger:
                 "verdict": "Active Dynamic Circulation",
                 "flag": "DYNAMIC_CIRCULATION",
                 "severity": "ELEVATED",
-                "color": 0xFFA500,
+                "color": 0xFFA500,  # Orange
                 "phase": f"Sustained mesoscale momentum (V={v:+.3f}, M={effective_m:.2f})",
                 "outlook": "Active synoptic gradient winds, frontal mixing, or passing trough.",
                 "effective_m": round(effective_m, 2),
@@ -187,7 +187,7 @@ class WeatherBNBITrigger:
                 "verdict": "Barometric Baseline / Quiescent High",
                 "flag": "QUIESCENT_EQUILIBRIUM",
                 "severity": "NOMINAL",
-                "color": 0x00FF00,
+                "color": 0x00FF00,  # Green
                 "phase": f"Atmospheric isobaric equilibrium (V={v:+.3f}, M={effective_m:.2f}, R_Z0={ratio_z0:.1f}x)",
                 "outlook": "Stable high pressure ridge or calm ambient airmass.",
                 "effective_m": round(effective_m, 2),
@@ -201,7 +201,7 @@ class WeatherBNBITrigger:
                 "verdict": "Transitional / Diurnal Tidal Drift",
                 "flag": "TRANSITIONAL_DRIFT",
                 "severity": "LOW",
-                "color": 0x808080,
+                "color": 0x808080,  # Gray
                 "phase": f"Diurnal tidal fluctuation (V={v:+.3f}, M={effective_m:.2f}, R_Z0={ratio_z0:.1f}x)",
                 "outlook": "Ambient thermal solar tide oscillation within baseline bounds.",
                 "effective_m": round(effective_m, 2),
@@ -458,9 +458,10 @@ def render_triad_dashboard(station_data, triad_result, output_filename="triad_da
     plt.tight_layout(rect=layout_rect)
     plt.savefig(output_filename, dpi=160, facecolor=fig.get_facecolor(), bbox_inches='tight')
     plt.close()
-    return output_filenamedef
-  
-send_discord_alert(webhook_url, content, image_path=None):
+    return output_filename
+
+
+def send_discord_alert(webhook_url, content, image_path=None):
     if not webhook_url or not str(webhook_url).strip():
         print("[!] DISCORD_WEBHOOK_URL is empty or not set. Printing to console:")
         print(content)
