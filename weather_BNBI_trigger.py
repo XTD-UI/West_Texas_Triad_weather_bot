@@ -458,7 +458,9 @@ def render_triad_dashboard(station_data, triad_result, output_filename="triad_da
     plt.tight_layout(rect=layout_rect)
     plt.savefig(output_filename, dpi=160, facecolor=fig.get_facecolor(), bbox_inches='tight')
     plt.close()
-    return output_filenamedef send_discord_alert(webhook_url, content, image_path=None):
+    return output_filenamedef
+  
+send_discord_alert(webhook_url, content, image_path=None):
     if not webhook_url or not str(webhook_url).strip():
         print("[!] DISCORD_WEBHOOK_URL is empty or not set. Printing to console:")
         print(content)
