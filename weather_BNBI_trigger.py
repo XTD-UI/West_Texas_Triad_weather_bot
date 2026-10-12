@@ -32,6 +32,33 @@ import numpy as np
 DEFAULT_TRIAD = ["KROW", "KLBB", "KMAF"]
 STALE_OBS_MINUTES = 45  # observation older than this flags the station STALE
 
+# Hex-approximating mesoscale mesh: Roswell NM -> Lubbock TX -> Midland TX.
+# ~60-110 mi spacing. Stale stations are reported per-station but do not vote
+# in the mesh network aggregates (same rule as the Kilauea tri-modality bot).
+STATION_META = {
+    "KROW": {"lon": -104.51, "lat": 33.31, "city": "Roswell",   "dx": -0.48, "dy":  0.00},
+    "KCVS": {"lon": -103.32, "lat": 34.38, "city": "Clovis",    "dx":  0.00, "dy":  0.30},
+    "KCNM": {"lon": -104.26, "lat": 32.34, "city": "Carlsbad",  "dx":  0.00, "dy": -0.36},
+    "KHOB": {"lon": -103.22, "lat": 32.68, "city": "Hobbs",     "dx":  0.00, "dy": -0.42},
+    "KINK": {"lon": -103.20, "lat": 31.78, "city": "Wink",      "dx":  0.00, "dy": -0.34},
+    "KPVW": {"lon": -101.72, "lat": 34.17, "city": "Plainview", "dx":  0.00, "dy":  0.30},
+    "KLBB": {"lon": -101.82, "lat": 33.67, "city": "Lubbock",   "dx":  0.00, "dy":  0.32},
+    "KLUV": {"lon": -101.92, "lat": 32.76, "city": "Lamesa",    "dx": -0.44, "dy":  0.00},
+    "KSNK": {"lon": -100.95, "lat": 32.69, "city": "Snyder",    "dx":  0.44, "dy":  0.00},
+    "KMAF": {"lon": -102.21, "lat": 31.95, "city": "Midland",   "dx":  0.00, "dy": -0.34},
+}
+MESH_EDGES = [
+    ("KROW", "KCVS"), ("KROW", "KHOB"), ("KROW", "KCNM"),
+    ("KCNM", "KHOB"), ("KCVS", "KPVW"),
+    ("KHOB", "KINK"), ("KHOB", "KLBB"),
+    ("KINK", "KMAF"), ("KPVW", "KLBB"),
+    ("KLBB", "KLUV"), ("KLBB", "KSNK"),
+    ("KLUV", "KMAF"), ("KLUV", "KSNK"),
+]
+MESH_DEFAULT_STATIONS = "KROW,KCVS,KCNM,KHOB,KINK,KPVW,KLBB,KLUV,KSNK,KMAF"
+MESH_PALETTE = ["#00e676", "#ba68c8", "#ffb74d", "#4fc3f7", "#f06292",
+                "#aed581", "#ff8a65", "#7986cb", "#4db6ac", "#e57373"]
+
 
 class WeatherBNBITrigger:
     def __init__(self, z0_baseline=0.75, window_samples=12, alert_threshold_m=3.0):
@@ -231,11 +258,13 @@ class WeatherBNBITrigger:
                 "obs_age_min": obs_age,
                 "stale": stale
             }
-            v_list.append(metrics["v_sys"])
-            m_list.append(metrics["m_sys"])
-            r_list.append(metrics["ratio_z0"])
-            v_dot_list.append(metrics["v_dot"])
-            p_latest.append(metrics["p_current"])
+            if not stale:
+                # Stale stations are reported per-station but excluded from the mesh vote
+                v_list.append(metrics["v_sys"])
+                m_list.append(metrics["m_sys"])
+                r_list.append(metrics["ratio_z0"])
+                v_dot_list.append(metrics["v_dot"])
+                p_latest.append(metrics["p_current"])
 
         v_net = float(np.mean(v_list)) if v_list else 0.0
         m_net = float(np.mean(m_list)) if m_list else 0.0
@@ -244,13 +273,19 @@ class WeatherBNBITrigger:
         p_gradient = float(np.max(p_latest) - np.min(p_latest)) if p_latest else 0.0
         v_divergence = float(np.max(v_list) - np.min(v_list)) if v_list else 0.0
 
-        if any(s["state"]["severity"] == "CRITICAL" for s in station_evals.values()):
+        live_sev = [s["state"]["severity"] for s in station_evals.values() if not s.get("stale")]
+        n_live = len(live_sev)
+        n_total = len(station_evals)
+        if n_live == 0:
+            triad_status = "STALE (All Station Feeds Stale — No Live Vote)"
+            triad_color = 0x808080
+        elif any(s == "CRITICAL" for s in live_sev):
             triad_status = "CRITICAL (Mesoscale Disruption Detected)"
             triad_color = 0xFF0000
-        elif any(s["state"]["severity"] == "WARNING" for s in station_evals.values()):
+        elif any(s == "WARNING" for s in live_sev):
             triad_status = "WARNING (Precursor Atmospheric Strain Detected)"
             triad_color = 0xFFFF00
-        elif any(s["state"]["severity"] == "ELEVATED" for s in station_evals.values()):
+        elif any(s == "ELEVATED" for s in live_sev):
             triad_status = "ELEVATED (Mesoscale Gradient Active)"
             triad_color = 0xFFA500
         else:
@@ -267,6 +302,8 @@ class WeatherBNBITrigger:
             "v_divergence": round(v_divergence, 4),
             "triad_status": triad_status,
             "triad_color": triad_color,
+            "n_live": n_live,
+            "n_total": n_total,
             "timestamp": datetime.now(timezone.utc).strftime("%Y-%m-%d %H:%M:%S")
         }
 
@@ -316,6 +353,9 @@ class WeatherBNBITrigger:
                 f"{STALE_OBS_MINUTES}m; alerts on stale stations are not live"
             )
 
+        lines.append(
+            f"Mesh Vote         : {triad_result.get('n_live', '?')}/{triad_result.get('n_total', '?')} stations live (stale excluded from network vote)"
+        )
         lines.extend([
             "-------------------------------------------------------------",
             f"Baseline Noise (Z0) : {self.z0_baseline:.2f} hPa (Diurnal Tide Floor)",
@@ -392,50 +432,56 @@ def render_triad_dashboard(station_data, triad_result, output_filename="triad_da
     matplotlib.use("Agg")
     import matplotlib.pyplot as plt
 
-    fig = plt.figure(figsize=(13, 7.5), facecolor='#12151c')
-    gs = fig.add_gridspec(2, 2, width_ratios=(1.1, 1.4), height_ratios=(1.2, 1.0))
+    result_ids = list(triad_result["stations"].keys())
+    map_ids = [s for s in STATION_META if s in triad_result["stations"]]
 
-    # 1. Panel 1 (Left): Spatial Triad Map & Gradient Vector
-    cell_map = gs.__getitem__((slice(None), 0))
-    ax_map = fig.add_subplot(cell_map, facecolor='#1a1f2c')
-    coords = {
-        "KROW": (-104.53, 33.30, "Roswell\n(KROW)"),
-        "KLBB": (-101.82, 33.66, "Lubbock\n(KLBB)"),
-        "KMAF": (-102.20, 31.94, "Midland\n(KMAF)")
-    }
+    fig = plt.figure(figsize=(14, 8.2), facecolor='#12151c')
+    gs = fig.add_gridspec(2, 2, width_ratios=(1.35, 1.0), height_ratios=(1.2, 1.0))
 
-    # Draw Triangle using direct lat/long coordinates (using tuples so brackets never get stripped)
-    tri_x = (-104.53, -101.82, -102.20, -104.53)
-    tri_y = (33.30, 33.66, 31.94, 33.30)
-    ax_map.plot(tri_x, tri_y, color='#455a64', linestyle='--', lw=1.5, zorder=1)
+    # 1. Panel 1 (Left, full height): Spatial Mesh Map
+    ax_map = fig.add_subplot(gs[:, 0], facecolor='#1a1f2c')
 
-    for st_id, (lon, lat, name) in coords.items():
+    def node_color_for(st_id):
+        st_info = triad_result["stations"].get(st_id, {})
+        if st_info.get("stale"):
+            return '#616161'  # gray: stale feed
+        st_code = st_info.get("state", {}).get("state_code", "")
+        v_val = st_info.get("metrics", {}).get("v_sys", 0.0)
+        if "W-P0" in st_code:
+            return '#e040fb'
+        if "W-P1" in st_code:
+            return '#ffd700'
+        if "W-D1" in st_code:
+            return '#ff5252'
+        if "W-I1" in st_code:
+            return '#29b6f6'
+        return '#00e676' if abs(v_val) < 0.15 else ('#29b6f6' if v_val > 0 else '#ff5252')
+
+    # Draw mesh edges
+    for a, b in MESH_EDGES:
+        if a in map_ids and b in map_ids:
+            ma, mb = STATION_META[a], STATION_META[b]
+            ax_map.plot((ma["lon"], mb["lon"]), (ma["lat"], mb["lat"]),
+                        color='#455a64', linestyle='--', lw=1.2, zorder=1)
+
+    for st_id in map_ids:
+        meta = STATION_META[st_id]
         st_info = triad_result["stations"].get(st_id, {})
         v_val = st_info.get("metrics", {}).get("v_sys", 0.0)
         p_val = st_info.get("metrics", {}).get("p_current", 1013.0)
-        st_code = st_info.get("state", {}).get("state_code", "")
+        color = node_color_for(st_id)
+        stale_tag = "\nSTALE" if st_info.get("stale") else ""
+        ax_map.scatter(meta["lon"], meta["lat"], color=color, s=200,
+                       edgecolors='white', lw=1.2, zorder=3)
+        label_text = f"{meta['city']}\n({st_id}){stale_tag}\n{p_val:.1f} hPa\nV: {v_val:+.2f}"
+        ax_map.text(meta["lon"] + meta["dx"], meta["lat"] + meta["dy"], label_text,
+                    color='#cfd8dc', fontsize=8, weight='bold', ha='center', va='center',
+                    bbox=dict(boxstyle='round,pad=0.25', facecolor='#12151c',
+                              edgecolor='#37474f', alpha=0.85))
 
-        if "W-P0" in st_code:
-            node_color = '#e040fb'  # Magenta for Acute Precursor
-        elif "W-P1" in st_code:
-            node_color = '#ffd700'  # Gold for Precursor Watch
-        elif "W-D1" in st_code:
-            node_color = '#ff5252'  # Red for Convective drop
-        elif "W-I1" in st_code:
-            node_color = '#29b6f6'  # Blue for Surge
-        else:
-            node_color = '#00e676' if abs(v_val) < 0.15 else ('#29b6f6' if v_val > 0 else '#ff5252')
-
-        ax_map.scatter(lon, lat, color=node_color, s=260, edgecolors='white', lw=1.5, zorder=3)
-        label_text = f"{name}\n{p_val:.1f} hPa\nV: {v_val:+.2f}"
-        offset_y = 0.22 if "KLBB" in st_id else (-0.32 if "KMAF" in st_id else 0.0)
-        offset_x = -0.35 if "KROW" in st_id else 0.18
-        ax_map.text(lon + offset_x, lat + offset_y, label_text, color='#cfd8dc', fontsize=9.5, weight='bold',
-                    ha='center', va='center', bbox=dict(boxstyle='round,pad=0.25', facecolor='#12151c', edgecolor='#37474f', alpha=0.85))
-
-    ax_map.set_title("SPATIAL TRIAD ATMOSPHERIC TENSOR", color='#64b5f6', fontsize=11, weight='bold', pad=10)
-    ax_map.set_xlim(-105.2, -101.0)
-    ax_map.set_ylim(31.2, 34.4)
+    ax_map.set_title("SPATIAL MESH ATMOSPHERIC TENSOR", color='#64b5f6', fontsize=11, weight='bold', pad=10)
+    ax_map.set_xlim(-105.4, -100.1)
+    ax_map.set_ylim(31.2, 35.0)
     ax_map.set_xlabel("Longitude (°W)", color='#90a4ae', fontsize=9)
     ax_map.set_ylabel("Latitude (°N)", color='#90a4ae', fontsize=9)
     ax_map.tick_params(colors='#90a4ae')
@@ -443,48 +489,50 @@ def render_triad_dashboard(station_data, triad_result, output_filename="triad_da
         s.set_color('#37474f')
     ax_map.grid(True, linestyle=':', color='#37474f', alpha=0.5)
 
-    # 2. Panel 2 (Top Right): Bounded Balance Bars
-    cell_bars = gs.__getitem__((0, 1))
-    ax_bars = fig.add_subplot(cell_bars, facecolor='#1a1f2c')
-    stations = ("KROW", "KLBB", "KMAF")
-    v_vals = [triad_result["stations"].get(s, {}).get("metrics", {}).get("v_sys", 0.0) for s in stations]
+    # 2. Panel 2 (Top Right): Bounded Balance Bars (all stations)
+    ax_bars = fig.add_subplot(gs[0, 1], facecolor='#1a1f2c')
+    v_vals = [triad_result["stations"].get(s, {}).get("metrics", {}).get("v_sys", 0.0) for s in result_ids]
     bar_colors = ['#29b6f6' if v >= 0 else '#ff5252' for v in v_vals]
-    y_pos = list(range(len(stations)))
-    ax_bars.barh(y_pos, v_vals, color=bar_colors, height=0.5, edgecolor='#cfd8dc', lw=1)
+    y_pos = list(range(len(result_ids)))
+    ax_bars.barh(y_pos, v_vals, color=bar_colors, height=0.55, edgecolor='#cfd8dc', lw=1)
     ax_bars.axvline(0, color='#90a4ae', linestyle='--', lw=1)
     ax_bars.set_yticks(y_pos)
-    ax_bars.set_yticklabels([f"{s} (Roswell)" if s == "KROW" else (f"{s} (Lubbock)" if s == "KLBB" else f"{s} (Midland)") for s in stations],
-                            color='#cfd8dc', fontsize=10, weight='bold')
+    ax_bars.set_yticklabels(
+        [f"{s} ({STATION_META[s]['city']})" if s in STATION_META else s for s in result_ids],
+        color='#cfd8dc', fontsize=8.5, weight='bold')
     ax_bars.set_xlim(-1.05, 1.05)
-    ax_bars.set_title(f"DIRECTIONAL BALANCE INDEX V ∈ [-1, +1] | Net: {triad_result['v_net']:+.3f}", color='#64b5f6', fontsize=11, weight='bold', pad=8)
+    ax_bars.set_title(f"DIRECTIONAL BALANCE INDEX V ∈ [-1, +1] | Net: {triad_result['v_net']:+.3f}",
+                      color='#64b5f6', fontsize=11, weight='bold', pad=8)
     ax_bars.tick_params(colors='#90a4ae')
     for s in ax_bars.spines.values():
         s.set_color('#37474f')
     ax_bars.grid(True, linestyle=':', color='#37474f', alpha=0.4)
 
-    # 3. Panel 3 (Bottom Right): Waveforms
-    cell_lines = gs.__getitem__((1, 1))
-    ax_lines = fig.add_subplot(cell_lines, facecolor='#1a1f2c')
-    line_colors = {"KROW": "#00e676", "KLBB": "#ba68c8", "KMAF": "#ffb74d"}
-    for st_id, color in line_colors.items():
+    # 3. Panel 3 (Bottom Right): Waveforms (all stations)
+    ax_lines = fig.add_subplot(gs[1, 1], facecolor='#1a1f2c')
+    for i, st_id in enumerate(result_ids):
         pressures = station_data.get(st_id, {}).get("pressures", [])
         if pressures:
-            x_pts = range(len(pressures))
-            ax_lines.plot(x_pts, pressures, label=st_id, color=color, lw=2.2)
+            ax_lines.plot(range(len(pressures)), pressures, label=st_id,
+                          color=MESH_PALETTE[i % len(MESH_PALETTE)], lw=1.8)
 
-    ax_lines.set_title(f"24-STEP PRESSURE TRAJECTORIES (ΔP: {triad_result['p_gradient_hpa']:.2f} hPa)", color='#64b5f6', fontsize=11, weight='bold', pad=8)
+    ax_lines.set_title(f"{len(result_ids)}-STATION PRESSURE TRAJECTORIES (ΔP: {triad_result['p_gradient_hpa']:.2f} hPa)",
+                       color='#64b5f6', fontsize=11, weight='bold', pad=8)
     ax_lines.set_ylabel("Pressure (hPa)", color='#90a4ae', fontsize=9)
-    ax_lines.set_xlabel("Observation Steps (Past 24 Observations)", color='#90a4ae', fontsize=9)
+    ax_lines.set_xlabel("Observation Steps", color='#90a4ae', fontsize=9)
     ax_lines.tick_params(colors='#90a4ae')
     for s in ax_lines.spines.values():
         s.set_color('#37474f')
     ax_lines.grid(True, linestyle=':', color='#37474f', alpha=0.4)
-    legend = ax_lines.legend(facecolor='#12151c', edgecolor='#37474f', fontsize=9)
+    legend = ax_lines.legend(facecolor='#12151c', edgecolor='#37474f', fontsize=7, ncol=2)
     for text in legend.get_texts():
         text.set_color('#cfd8dc')
 
     # Overall Footer Disclaimer
-    fig.text(0.5, 0.015, f"STATUS: {triad_result['triad_status']}  |  M_net: {triad_result['m_net']:.4f}  |  R_Z0: {triad_result.get('peak_ratio', 1.0):.1f}x  |  NOAA NWS",
+    fig.text(0.5, 0.015,
+             f"STATUS: {triad_result['triad_status']}  |  M_net: {triad_result['m_net']:.4f}  |  "
+             f"R_Z0: {triad_result.get('peak_ratio', 1.0):.1f}x  |  "
+             f"VOTE: {triad_result.get('n_live', '?')}/{triad_result.get('n_total', '?')} live  |  NOAA NWS",
              ha='center', fontsize=9, color='#90a4ae', weight='bold')
 
     layout_rect = (0.0, 0.03, 1.0, 0.98)
@@ -522,7 +570,7 @@ def send_discord_alert(webhook_url, content, image_path=None):
 
 def main():
     parser = argparse.ArgumentParser(description="Atmospheric BNBI Triad Monitor")
-    parser.add_argument("--stations", default="KROW,KLBB,KMAF", help="Comma-separated station IDs")
+    parser.add_argument("--stations", default=MESH_DEFAULT_STATIONS, help="Comma-separated station IDs")
     parser.add_argument("--webhook-url", default=None, help="Discord Webhook URL")
     args = parser.parse_args()
 
