@@ -30,6 +30,7 @@ import urllib.error
 import numpy as np
 
 DEFAULT_TRIAD = ["KROW", "KLBB", "KMAF"]
+STALE_OBS_MINUTES = 45  # observation older than this flags the station STALE
 
 
 class WeatherBNBITrigger:
@@ -220,11 +221,15 @@ class WeatherBNBITrigger:
             metrics = self.compute_triadic_metrics(data["pressures"])
             gust = data.get("gust", 0.0)
             state = self.evaluate_state(metrics, gust_speed_ms=gust)
+            obs_age = data.get("obs_age_min")
+            stale = obs_age is not None and obs_age > STALE_OBS_MINUTES
             station_evals[station_id] = {
                 "metrics": metrics,
                 "state": state,
                 "gust_ms": gust,
-                "latest_obs": data.get("latest", {})
+                "latest_obs": data.get("latest", {}),
+                "obs_age_min": obs_age,
+                "stale": stale
             }
             v_list.append(metrics["v_sys"])
             m_list.append(metrics["m_sys"])
@@ -292,10 +297,23 @@ class WeatherBNBITrigger:
             m = info["metrics"]
             st = info["state"]
             gust_str = f" | Gust: {info['gust_ms']:.1f} m/s" if info["gust_ms"] > 0 else ""
+            age = info.get("obs_age_min")
+            if info.get("stale"):
+                stale_str = f" | STALE FEED (obs {age:.0f}m old)"
+            elif age is not None:
+                stale_str = f" | obs {age:.0f}m old"
+            else:
+                stale_str = ""
             lines.append(
                 f"[{st_id}] {st['state_code']} ({st['verdict']})\n"
-                f"  P: {m['p_current']:.1f} hPa | V: {m['v_sys']:+.3f} (V_dot: {m['v_dot']:+.3f}) | M: {m['m_sys']:.2f} | R_Z0: {m['ratio_z0']:.1f}x{gust_str}\n"
+                f"  P: {m['p_current']:.1f} hPa | V: {m['v_sys']:+.3f} (V_dot: {m['v_dot']:+.3f}) | M: {m['m_sys']:.2f} | R_Z0: {m['ratio_z0']:.1f}x{gust_str}{stale_str}\n"
                 f"  Phase: {st['phase']}"
+            )
+        stale_ids = [s for s, i in triad_result["stations"].items() if i.get("stale")]
+        if stale_ids:
+            lines.append(
+                f"Feed Health       : STALE — {', '.join(stale_ids)} obs older than "
+                f"{STALE_OBS_MINUTES}m; alerts on stale stations are not live"
             )
 
         lines.extend([
@@ -352,7 +370,18 @@ def fetch_nws_station_data(station_id, limit=24):
             if features:
                 latest_obs = features[0].get("properties", {})
 
-            return {"pressures": pressures, "gust": max_gust, "latest": latest_obs}
+            # Observation age (minutes) — guards against silently re-reporting a stalled feed
+            obs_age_min = None
+            try:
+                ts = latest_obs.get("timestamp")
+                if ts:
+                    obs_dt = datetime.fromisoformat(str(ts).replace("Z", "+00:00"))
+                    obs_age_min = (datetime.now(timezone.utc) - obs_dt).total_seconds() / 60.0
+            except Exception:
+                obs_age_min = None
+
+            return {"pressures": pressures, "gust": max_gust, "latest": latest_obs,
+                    "obs_age_min": obs_age_min}
     except Exception as e:
         print(f"[!] Warning: Failed fetching NOAA observations for {station_id}: {e}")
         return {"pressures": [], "gust": 0.0, "latest": {}}
