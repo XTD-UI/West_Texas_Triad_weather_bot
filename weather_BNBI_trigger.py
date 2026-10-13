@@ -509,13 +509,24 @@ def render_triad_dashboard(station_data, triad_result, output_filename="triad_da
         s.set_color('#37474f')
     ax_bars.grid(True, linestyle=':', color='#37474f', alpha=0.4)
 
-    # 3. Panel 3 (Bottom Right): Waveforms (all stations)
+    # 3. Panel 3 (Bottom Right): Waveforms — alert stations bold, quiet dimmed
     ax_lines = fig.add_subplot(gs[1, 1], facecolor='#1a1f2c')
+    ALERT_CODES = ("W-P0", "W-P1", "W-D1", "W-I1", "W-A")
+    def is_alert(st_id):
+        code = triad_result["stations"].get(st_id, {}).get("state", {}).get("state_code", "")
+        return any(a in code for a in ALERT_CODES)
+    # quiet stations first (barely-there context, no legend entries)
     for i, st_id in enumerate(result_ids):
         pressures = station_data.get(st_id, {}).get("pressures", [])
-        if pressures:
+        if pressures and not is_alert(st_id):
+            ax_lines.plot(range(len(pressures)), pressures,
+                          color=MESH_PALETTE[i % len(MESH_PALETTE)], lw=0.8, alpha=0.15)
+    # alert stations on top (bold, these carry the legend)
+    for i, st_id in enumerate(result_ids):
+        pressures = station_data.get(st_id, {}).get("pressures", [])
+        if pressures and is_alert(st_id):
             ax_lines.plot(range(len(pressures)), pressures, label=st_id,
-                          color=MESH_PALETTE[i % len(MESH_PALETTE)], lw=1.8)
+                          color=MESH_PALETTE[i % len(MESH_PALETTE)], lw=2.6, alpha=1.0)
 
     ax_lines.set_title(f"{len(result_ids)}-STATION PRESSURE TRAJECTORIES (ΔP: {triad_result['p_gradient_hpa']:.2f} hPa)",
                        color='#64b5f6', fontsize=11, weight='bold', pad=8)
@@ -525,9 +536,14 @@ def render_triad_dashboard(station_data, triad_result, output_filename="triad_da
     for s in ax_lines.spines.values():
         s.set_color('#37474f')
     ax_lines.grid(True, linestyle=':', color='#37474f', alpha=0.4)
-    legend = ax_lines.legend(facecolor='#12151c', edgecolor='#37474f', fontsize=7, ncol=2)
-    for text in legend.get_texts():
-        text.set_color('#cfd8dc')
+    import matplotlib.lines as mlines
+    quiet_proxy = mlines.Line2D([], [], color='#9aa5b1', lw=0.8, alpha=0.5, label='quiet stations')
+    handles, labels = ax_lines.get_legend_handles_labels()
+    if handles:
+        handles.append(quiet_proxy); labels.append('quiet stations')
+        legend = ax_lines.legend(handles, labels, facecolor='#12151c', edgecolor='#37474f', fontsize=8)
+        for text in legend.get_texts():
+            text.set_color('#cfd8dc')
 
     # Overall Footer Disclaimer
     fig.text(0.5, 0.015,
