@@ -333,18 +333,19 @@ class WeatherBNBITrigger:
         for st_id, info in triad_result["stations"].items():
             m = info["metrics"]
             st = info["state"]
-            gust_str = f" | Gust: {info['gust_ms']:.1f} m/s" if info["gust_ms"] > 0 else ""
+            code = st["state_code"].replace("State ", "")
+            gust_str = f" G:{info['gust_ms']:.1f}" if info["gust_ms"] > 0 else ""
             age = info.get("obs_age_min")
             if info.get("stale"):
-                stale_str = f" | STALE FEED (obs {age:.0f}m old)"
+                age_str = f" | STALE {age:.0f}m"
             elif age is not None:
-                stale_str = f" | obs {age:.0f}m old"
+                age_str = f" | {age:.0f}m"
             else:
-                stale_str = ""
+                age_str = ""
+            # single-line per station: 10-station mesh must stay under Discord's 2000-char limit
             lines.append(
-                f"[{st_id}] {st['state_code']} ({st['verdict']})\n"
-                f"  P: {m['p_current']:.1f} hPa | V: {m['v_sys']:+.3f} (V_dot: {m['v_dot']:+.3f}) | M: {m['m_sys']:.2f} | R_Z0: {m['ratio_z0']:.1f}x{gust_str}{stale_str}\n"
-                f"  Phase: {st['phase']}"
+                f"[{st_id}] {code} | P:{m['p_current']:.1f} V:{m['v_sys']:+.3f} "
+                f"M:{m['m_sys']:.2f} R:{m['ratio_z0']:.1f}x{gust_str}{age_str}"
             )
         stale_ids = [s for s, i in triad_result["stations"].items() if i.get("stale")]
         if stale_ids:
