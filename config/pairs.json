@@ -1,0 +1,613 @@
+{
+  "note": "Frozen by geography alone (v2 2.1): pairs may never be selected, added, or dropped because they tied or failed to tie. Switch partners are pre-declared here, never chosen because they switched well or badly (v2 3.4).",
+  "pairs": [
+    {
+      "basis": "Andrews-Lamesa adjacency (southern corridor chain)",
+      "class": "ground",
+      "i": {
+        "channel": "pressure",
+        "station": "AWST2"
+      },
+      "id": "GP-1",
+      "j": {
+        "channel": "pressure",
+        "station": "LMST2"
+      },
+      "switch_basis": "side j replaced by a different-region station, same day (v2 Null C); partners listed are the replacement stations for side j",
+      "switch_partners": [
+        "PVST2",
+        "DORN5"
+      ]
+    },
+    {
+      "basis": "Plains-Hobbs adjacency (SW quadrant to Hobbs)",
+      "class": "ground",
+      "i": {
+        "channel": "pressure",
+        "station": "PPST2"
+      },
+      "id": "GP-2",
+      "j": {
+        "channel": "pressure",
+        "station": "HCYN5"
+      },
+      "switch_basis": "side j replaced by a different-region station, same day (v2 Null C); partners listed are the replacement stations for side j",
+      "switch_partners": [
+        "CRXT2",
+        "SYST2"
+      ]
+    },
+    {
+      "basis": "Dora-Plains adjacency (Roswell-Clovis gap chain)",
+      "class": "ground",
+      "i": {
+        "channel": "pressure",
+        "station": "DORN5"
+      },
+      "id": "GP-3",
+      "j": {
+        "channel": "pressure",
+        "station": "PPST2"
+      },
+      "switch_basis": "side j replaced by a different-region station, same day (v2 Null C); partners listed are the replacement stations for side j",
+      "switch_partners": [
+        "CRXT2",
+        "LMST2"
+      ]
+    },
+    {
+      "basis": "Andrews-Crane adjacency (Midland-side gap mids)",
+      "class": "ground",
+      "i": {
+        "channel": "pressure",
+        "station": "AWST2"
+      },
+      "id": "GP-4",
+      "j": {
+        "channel": "pressure",
+        "station": "CRXT2"
+      },
+      "switch_basis": "side j replaced by a different-region station, same day (v2 Null C); partners listed are the replacement stations for side j",
+      "switch_partners": [
+        "PVST2",
+        "SYST2"
+      ]
+    },
+    {
+      "basis": "Lamesa-Snyder adjacency (eastern corridor chain)",
+      "class": "ground",
+      "i": {
+        "channel": "pressure",
+        "station": "LMST2"
+      },
+      "id": "GP-5",
+      "j": {
+        "channel": "pressure",
+        "station": "SYST2"
+      },
+      "switch_basis": "side j replaced by a different-region station, same day (v2 Null C); partners listed are the replacement stations for side j",
+      "switch_partners": [
+        "DORN5",
+        "HCYN5"
+      ]
+    },
+    {
+      "basis": "node-vicinity twin pair (instrument cross-check, v2 2.1)",
+      "class": "ground",
+      "i": {
+        "channel": "pressure",
+        "station": "HCYN5"
+      },
+      "id": "GP-T1",
+      "j": {
+        "channel": "pressure",
+        "station": "KHOB"
+      },
+      "switch_basis": "side j replaced by a different-region station, same day (v2 Null C)",
+      "switch_partners": [
+        "PVST2",
+        "CRXT2"
+      ]
+    },
+    {
+      "basis": "node-vicinity twin pair (instrument cross-check, v2 2.1)",
+      "class": "ground",
+      "i": {
+        "channel": "pressure",
+        "station": "LMST2"
+      },
+      "id": "GP-T2",
+      "j": {
+        "channel": "pressure",
+        "station": "KLUV"
+      },
+      "switch_basis": "side j replaced by a different-region station, same day (v2 Null C)",
+      "switch_partners": [
+        "DORN5",
+        "PPST2"
+      ]
+    },
+    {
+      "basis": "node-vicinity twin pair (instrument cross-check, v2 2.1)",
+      "class": "ground",
+      "i": {
+        "channel": "pressure",
+        "station": "PVST2"
+      },
+      "id": "GP-T3",
+      "j": {
+        "channel": "pressure",
+        "station": "KPVW"
+      },
+      "switch_basis": "side j replaced by a different-region station, same day (v2 Null C)",
+      "switch_partners": [
+        "CRXT2",
+        "HCYN5"
+      ]
+    },
+    {
+      "basis": "node-vicinity twin pair (instrument cross-check, v2 2.1)",
+      "class": "ground",
+      "i": {
+        "channel": "pressure",
+        "station": "SYST2"
+      },
+      "id": "GP-T4",
+      "j": {
+        "channel": "pressure",
+        "station": "KSNK"
+      },
+      "switch_basis": "side j replaced by a different-region station, same day (v2 Null C)",
+      "switch_partners": [
+        "DORN5",
+        "AWST2"
+      ]
+    },
+    {
+      "basis": "within-site channel pair at one mast (v2 2.1)",
+      "class": "within_site",
+      "i": {
+        "channel": "pressure",
+        "station": "AWST2"
+      },
+      "id": "WS-01",
+      "j": {
+        "channel": "wind_speed",
+        "station": "AWST2"
+      },
+      "switch_basis": "side j's channel taken at a different-region station instead of the same mast (v2 Null C applied to the within-site class)",
+      "switch_partners": [
+        "PVST2",
+        "LMST2"
+      ]
+    },
+    {
+      "basis": "within-site channel pair at one mast (v2 2.1)",
+      "class": "within_site",
+      "i": {
+        "channel": "pressure",
+        "station": "AWST2"
+      },
+      "id": "WS-02",
+      "j": {
+        "channel": "air_temp",
+        "station": "AWST2"
+      },
+      "switch_basis": "side j's channel taken at a different-region station instead of the same mast (v2 Null C applied to the within-site class)",
+      "switch_partners": [
+        "PVST2",
+        "LMST2"
+      ]
+    },
+    {
+      "basis": "within-site channel pair at one mast (v2 2.1)",
+      "class": "within_site",
+      "i": {
+        "channel": "pressure",
+        "station": "PPST2"
+      },
+      "id": "WS-03",
+      "j": {
+        "channel": "wind_speed",
+        "station": "PPST2"
+      },
+      "switch_basis": "side j's channel taken at a different-region station instead of the same mast (v2 Null C applied to the within-site class)",
+      "switch_partners": [
+        "CRXT2",
+        "SYST2"
+      ]
+    },
+    {
+      "basis": "within-site channel pair at one mast (v2 2.1)",
+      "class": "within_site",
+      "i": {
+        "channel": "pressure",
+        "station": "PPST2"
+      },
+      "id": "WS-04",
+      "j": {
+        "channel": "air_temp",
+        "station": "PPST2"
+      },
+      "switch_basis": "side j's channel taken at a different-region station instead of the same mast (v2 Null C applied to the within-site class)",
+      "switch_partners": [
+        "CRXT2",
+        "SYST2"
+      ]
+    },
+    {
+      "basis": "within-site channel pair at one mast (v2 2.1)",
+      "class": "within_site",
+      "i": {
+        "channel": "pressure",
+        "station": "CRXT2"
+      },
+      "id": "WS-05",
+      "j": {
+        "channel": "wind_speed",
+        "station": "CRXT2"
+      },
+      "switch_basis": "side j's channel taken at a different-region station instead of the same mast (v2 Null C applied to the within-site class)",
+      "switch_partners": [
+        "DORN5",
+        "LMST2"
+      ]
+    },
+    {
+      "basis": "within-site channel pair at one mast (v2 2.1)",
+      "class": "within_site",
+      "i": {
+        "channel": "pressure",
+        "station": "CRXT2"
+      },
+      "id": "WS-06",
+      "j": {
+        "channel": "air_temp",
+        "station": "CRXT2"
+      },
+      "switch_basis": "side j's channel taken at a different-region station instead of the same mast (v2 Null C applied to the within-site class)",
+      "switch_partners": [
+        "DORN5",
+        "LMST2"
+      ]
+    },
+    {
+      "basis": "within-site channel pair at one mast (v2 2.1)",
+      "class": "within_site",
+      "i": {
+        "channel": "pressure",
+        "station": "DORN5"
+      },
+      "id": "WS-07",
+      "j": {
+        "channel": "wind_speed",
+        "station": "DORN5"
+      },
+      "switch_basis": "side j's channel taken at a different-region station instead of the same mast (v2 Null C applied to the within-site class)",
+      "switch_partners": [
+        "CRXT2",
+        "LMST2"
+      ]
+    },
+    {
+      "basis": "within-site channel pair at one mast (v2 2.1)",
+      "class": "within_site",
+      "i": {
+        "channel": "pressure",
+        "station": "DORN5"
+      },
+      "id": "WS-08",
+      "j": {
+        "channel": "air_temp",
+        "station": "DORN5"
+      },
+      "switch_basis": "side j's channel taken at a different-region station instead of the same mast (v2 Null C applied to the within-site class)",
+      "switch_partners": [
+        "CRXT2",
+        "LMST2"
+      ]
+    },
+    {
+      "basis": "within-site channel pair at one mast (v2 2.1)",
+      "class": "within_site",
+      "i": {
+        "channel": "pressure",
+        "station": "HCYN5"
+      },
+      "id": "WS-09",
+      "j": {
+        "channel": "wind_speed",
+        "station": "HCYN5"
+      },
+      "switch_basis": "side j's channel taken at a different-region station instead of the same mast (v2 Null C applied to the within-site class)",
+      "switch_partners": [
+        "PVST2",
+        "CRXT2"
+      ]
+    },
+    {
+      "basis": "within-site channel pair at one mast (v2 2.1)",
+      "class": "within_site",
+      "i": {
+        "channel": "pressure",
+        "station": "HCYN5"
+      },
+      "id": "WS-10",
+      "j": {
+        "channel": "air_temp",
+        "station": "HCYN5"
+      },
+      "switch_basis": "side j's channel taken at a different-region station instead of the same mast (v2 Null C applied to the within-site class)",
+      "switch_partners": [
+        "PVST2",
+        "CRXT2"
+      ]
+    },
+    {
+      "basis": "within-site channel pair at one mast (v2 2.1)",
+      "class": "within_site",
+      "i": {
+        "channel": "pressure",
+        "station": "LMST2"
+      },
+      "id": "WS-11",
+      "j": {
+        "channel": "wind_speed",
+        "station": "LMST2"
+      },
+      "switch_basis": "side j's channel taken at a different-region station instead of the same mast (v2 Null C applied to the within-site class)",
+      "switch_partners": [
+        "DORN5",
+        "HCYN5"
+      ]
+    },
+    {
+      "basis": "within-site channel pair at one mast (v2 2.1)",
+      "class": "within_site",
+      "i": {
+        "channel": "pressure",
+        "station": "LMST2"
+      },
+      "id": "WS-12",
+      "j": {
+        "channel": "air_temp",
+        "station": "LMST2"
+      },
+      "switch_basis": "side j's channel taken at a different-region station instead of the same mast (v2 Null C applied to the within-site class)",
+      "switch_partners": [
+        "DORN5",
+        "HCYN5"
+      ]
+    },
+    {
+      "basis": "within-site channel pair at one mast (v2 2.1)",
+      "class": "within_site",
+      "i": {
+        "channel": "pressure",
+        "station": "PVST2"
+      },
+      "id": "WS-13",
+      "j": {
+        "channel": "wind_speed",
+        "station": "PVST2"
+      },
+      "switch_basis": "side j's channel taken at a different-region station instead of the same mast (v2 Null C applied to the within-site class)",
+      "switch_partners": [
+        "AWST2",
+        "HCYN5"
+      ]
+    },
+    {
+      "basis": "within-site channel pair at one mast (v2 2.1)",
+      "class": "within_site",
+      "i": {
+        "channel": "pressure",
+        "station": "PVST2"
+      },
+      "id": "WS-14",
+      "j": {
+        "channel": "air_temp",
+        "station": "PVST2"
+      },
+      "switch_basis": "side j's channel taken at a different-region station instead of the same mast (v2 Null C applied to the within-site class)",
+      "switch_partners": [
+        "AWST2",
+        "HCYN5"
+      ]
+    },
+    {
+      "basis": "within-site channel pair at one mast (v2 2.1)",
+      "class": "within_site",
+      "i": {
+        "channel": "pressure",
+        "station": "SYST2"
+      },
+      "id": "WS-15",
+      "j": {
+        "channel": "wind_speed",
+        "station": "SYST2"
+      },
+      "switch_basis": "side j's channel taken at a different-region station instead of the same mast (v2 Null C applied to the within-site class)",
+      "switch_partners": [
+        "DORN5",
+        "PPST2"
+      ]
+    },
+    {
+      "basis": "within-site channel pair at one mast (v2 2.1)",
+      "class": "within_site",
+      "i": {
+        "channel": "pressure",
+        "station": "SYST2"
+      },
+      "id": "WS-16",
+      "j": {
+        "channel": "air_temp",
+        "station": "SYST2"
+      },
+      "switch_basis": "side j's channel taken at a different-region station instead of the same mast (v2 Null C applied to the within-site class)",
+      "switch_partners": [
+        "DORN5",
+        "PPST2"
+      ]
+    },
+    {
+      "basis": "ground station inside sector B-1 (v2 2.1)",
+      "class": "ground_radar",
+      "i": {
+        "sector": "B-1",
+        "stream": "c_sigma"
+      },
+      "id": "GR-01",
+      "j": {
+        "channel": "pressure",
+        "station": "PVST2"
+      },
+      "switch_partners": []
+    },
+    {
+      "basis": "ground station inside sector B-1 (v2 2.1)",
+      "class": "ground_radar",
+      "i": {
+        "sector": "B-1",
+        "stream": "c_sigma"
+      },
+      "id": "GR-02",
+      "j": {
+        "channel": "pressure",
+        "station": "KPVW"
+      },
+      "switch_partners": []
+    },
+    {
+      "basis": "ground station inside sector B-2 (v2 2.1)",
+      "class": "ground_radar",
+      "i": {
+        "sector": "B-2",
+        "stream": "c_sigma"
+      },
+      "id": "GR-03",
+      "j": {
+        "channel": "pressure",
+        "station": "LMST2"
+      },
+      "switch_partners": []
+    },
+    {
+      "basis": "ground station inside sector B-2 (v2 2.1)",
+      "class": "ground_radar",
+      "i": {
+        "sector": "B-2",
+        "stream": "c_sigma"
+      },
+      "id": "GR-04",
+      "j": {
+        "channel": "pressure",
+        "station": "KLUV"
+      },
+      "switch_partners": []
+    },
+    {
+      "basis": "ground station inside sector B-3 (v2 2.1)",
+      "class": "ground_radar",
+      "i": {
+        "sector": "B-3",
+        "stream": "c_sigma"
+      },
+      "id": "GR-05",
+      "j": {
+        "channel": "pressure",
+        "station": "SYST2"
+      },
+      "switch_partners": []
+    },
+    {
+      "basis": "ground station inside sector B-3 (v2 2.1)",
+      "class": "ground_radar",
+      "i": {
+        "sector": "B-3",
+        "stream": "c_sigma"
+      },
+      "id": "GR-06",
+      "j": {
+        "channel": "pressure",
+        "station": "KSNK"
+      },
+      "switch_partners": []
+    },
+    {
+      "basis": "ground station inside sector B-4 (v2 2.1)",
+      "class": "ground_radar",
+      "i": {
+        "sector": "B-4",
+        "stream": "c_sigma"
+      },
+      "id": "GR-07",
+      "j": {
+        "channel": "pressure",
+        "station": "LMST2"
+      },
+      "switch_partners": []
+    },
+    {
+      "basis": "ground station inside sector B-4 (v2 2.1)",
+      "class": "ground_radar",
+      "i": {
+        "sector": "B-4",
+        "stream": "c_sigma"
+      },
+      "id": "GR-08",
+      "j": {
+        "channel": "pressure",
+        "station": "KLUV"
+      },
+      "switch_partners": []
+    },
+    {
+      "basis": "ground station inside sector B-5 (v2 2.1)",
+      "class": "ground_radar",
+      "i": {
+        "sector": "B-5",
+        "stream": "c_sigma"
+      },
+      "id": "GR-09",
+      "j": {
+        "channel": "pressure",
+        "station": "KINK"
+      },
+      "switch_partners": []
+    },
+    {
+      "basis": "ground station inside sector B-6 (v2 2.1)",
+      "class": "ground_radar",
+      "i": {
+        "sector": "B-6",
+        "stream": "c_sigma"
+      },
+      "id": "GR-10",
+      "j": {
+        "channel": "pressure",
+        "station": "KHOB"
+      },
+      "switch_partners": []
+    },
+    {
+      "basis": "ground station inside sector B-6 (v2 2.1)",
+      "class": "ground_radar",
+      "i": {
+        "sector": "B-6",
+        "stream": "c_sigma"
+      },
+      "id": "GR-11",
+      "j": {
+        "channel": "pressure",
+        "station": "HCYN5"
+      },
+      "switch_partners": []
+    }
+  ],
+  "source_documents": [
+    "WEATHERBOT-NET-BINDING-CANDIDATE-V2-DRAFT-2026-11-16.md sections 2.1, 2.5, 2.6, 3.4",
+    "mesonet-overlap-map.md (2026-10-13) section 2 (adjacency and twin geometry)"
+  ]
+}
