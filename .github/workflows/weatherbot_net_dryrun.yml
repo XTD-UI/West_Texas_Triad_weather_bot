@@ -1,26 +1,42 @@
-name: WeatherBot Net dry run
+name: WeatherBot Net (dry-run)
+
+# Branch workflow for the WeatherBot Net build. Deliberately
+# NOT scheduled: it runs only when a human dispatches it, and
+# the runner is in dry-run mode -- the post is rendered to a
+# file and the job log, never sent. The live workflow
+# (weather_BNBI_cron.yml) is untouched by this file.
+#
+# The Discord webhook secret is intentionally NOT referenced
+# here: a dry run must not be able to post. The Synoptic
+# token is referenced by name only; while the secret is
+# absent the mesonet layer runs dormant and the job still
+# succeeds.
 
 on:
-workflow_dispatch
+  workflow_dispatch:
 
 jobs:
-net-dry-run:
-runs-on: ubuntu-latest
-steps:
-- uses: actions/checkout@v4
-- name: Set up Python
-uses: actions/setup-python@v5
-with:
-python-version: '3.11'
-- name: Install dependencies
-run: pip install numpy metpy
-- name: Run WeatherBot Net (dry-run)
-env:
-SYNOPTIC_TOKEN: ${{ secrets.SYNOPTIC_TOKEN }}
-WEATHERBOT_NET_DRY_RUN: "1"
-run: python -m weatherbot_net.run_net --out-dir net_out
-- name: Upload run artifacts
-uses: actions/upload-artifact@v4
-with:
-name: weatherbot-net-dry-run
-path: net_out/
+  net-dry-run:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+
+      - name: Install dependencies
+        run: pip install numpy metpy
+
+      - name: Run WeatherBot Net (dry-run)
+        env:
+          SYNOPTIC_TOKEN: ${{ secrets.SYNOPTIC_TOKEN }}
+          WEATHERBOT_NET_DRY_RUN: "1"
+        run: python -m weatherbot_net.run_net --out-dir net_out
+
+      - name: Upload run artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: weatherbot-net-dry-run
+          path: net_out/
