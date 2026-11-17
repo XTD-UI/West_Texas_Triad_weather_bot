@@ -1,0 +1,26 @@
+name: WeatherBot Net dry run
+
+on:
+workflow_dispatch
+
+jobs:
+net-dry-run:
+runs-on: ubuntu-latest
+steps:
+- uses: actions/checkout@v4
+- name: Set up Python
+uses: actions/setup-python@v5
+with:
+python-version: '3.11'
+- name: Install dependencies
+run: pip install numpy metpy
+- name: Run WeatherBot Net (dry-run)
+env:
+SYNOPTIC_TOKEN: ${{ secrets.SYNOPTIC_TOKEN }}
+WEATHERBOT_NET_DRY_RUN: "1"
+run: python -m weatherbot_net.run_net --out-dir net_out
+- name: Upload run artifacts
+uses: actions/upload-artifact@v4
+with:
+name: weatherbot-net-dry-run
+path: net_out/
