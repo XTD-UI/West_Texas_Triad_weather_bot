@@ -617,6 +617,142 @@ def compute_field_summary(history, station_ids):
     }
 
 
+# ---------------------------------------------------------------------------
+# Adaptive posting cadence (2026-11-26): the workflow wakes the bot every
+# 15 minutes, but the routine Discord card posts on the hour when quiet and
+# at the full 15-minute cadence while escalated — never faster. Escalation
+# is recomputed from scratch each run off the triad-median pressure series
+# rebuilt from the same fetched history: NO state file, no memory between
+# runs. The 2-hour lookback in rule (a) is the de-escalation hysteresis —
+# escalation persists until the drastic move is more than 2 hours past and
+# rules (b)/(c) are clear. The gate wraps ONLY the routine card dispatch in
+# main(); it never changes what is computed or rendered, and any failure
+# inside the gate defaults to POST (fail-open).
+# ---------------------------------------------------------------------------
+
+CADENCE_1H_THRESHOLD_HPA = 1.5    # rule (a): |dP| over a 1 h span ending in the last 2 h
+CADENCE_3H_THRESHOLD_HPA = 3.0    # rule (b): |dP| over the 3 h ending now
+CADENCE_LOOKBACK_HOURS = 2        # rule (a) ends window = de-escalation hysteresis
+CADENCE_SERIES_HOURS = 5          # median-series window rebuilt each run
+CADENCE_STEP_MINUTES = 10         # median-series grid step
+# Rule (c): the bot's own network alert verdicts from evaluate_triad — the
+# W-state severities CRITICAL (W-P0/W-D1/W-I1) and WARNING (W-P1). ELEVATED
+# (W-A) does not by itself escalate; the pressure rules catch real moves.
+CADENCE_ALERT_PREFIXES = ("CRITICAL", "WARNING")
+
+
+def build_median_pressure_series(history, station_ids,
+                                 hours=CADENCE_SERIES_HOURS,
+                                 step_minutes=CADENCE_STEP_MINUTES):
+    """Triad-median pressure series on a regular grid ending at the newest
+    observation in `history`. Each grid point uses the same freshness rule
+    as compute_field_summary (per-station observation nearest the grid time
+    within FIELD_FRESH_MINUTES; median across reporting stations); grid
+    points with fewer than 3 reporting stations are omitted. Returns a
+    time-sorted list of (datetime, pressure_hpa)."""
+    all_ts = [dt for obs in history.values() for dt, *_ in obs]
+    if not all_ts:
+        raise ValueError("no observations in history window")
+    t_end = max(all_ts)
+    t_start = t_end - timedelta(hours=hours)
+
+    def median_at(target):
+        vals = []
+        for sid in station_ids:
+            best, best_d = None, None
+            for dt, p, _g, _s in history.get(sid, []):
+                if p is None:
+                    continue
+                d = abs((dt - target).total_seconds()) / 60.0
+                if d <= FIELD_FRESH_MINUTES and (best_d is None or d < best_d):
+                    best, best_d = p, d
+            if best is not None:
+                vals.append(best)
+        if len(vals) < 3:
+            return None
+        return float(np.median(vals))
+
+    series = []
+    t = t_start
+    while t <= t_end:
+        v = median_at(t)
+        if v is not None:
+            series.append((t, v))
+        t += timedelta(minutes=step_minutes)
+    if not series or series[-1][0] != t_end:
+        v = median_at(t_end)
+        if v is not None:
+            series.append((t_end, v))
+    series.sort(key=lambda r: r[0])
+    return series
+
+
+def cadence_decision(series, alert_active, t_eval):
+    """Pure cadence decision on a triad-median pressure series.
+    Returns (escalated, rule) with rule in {"alert-state", "3h-change",
+    "1h-change", None}. Raises ValueError when the series cannot support
+    the pressure checks — the caller treats that as POST (fail-open)."""
+    if alert_active:
+        return True, "alert-state"
+    if not series:
+        raise ValueError("empty median series")
+
+    def value_at(target, tol_minutes=15):
+        best, best_d = None, None
+        for dt, p in series:
+            d = abs((dt - target).total_seconds()) / 60.0
+            if d <= tol_minutes and (best_d is None or d < best_d):
+                best, best_d = p, d
+        return best
+
+    # Rule (b): |dP| over the 3 hours ending now.
+    p_now = value_at(t_eval)
+    p_3h = value_at(t_eval - timedelta(hours=3))
+    if p_now is None or p_3h is None:
+        raise ValueError("median series does not span the 3-hour cadence window")
+    if abs(p_now - p_3h) >= CADENCE_3H_THRESHOLD_HPA:
+        return True, "3h-change"
+
+    # Rule (a): any 1-hour change whose end falls within the last 2 hours.
+    window_start = t_eval - timedelta(hours=CADENCE_LOOKBACK_HOURS)
+    checked = False
+    for t_end, p_end in series:
+        if window_start <= t_end <= t_eval:
+            p_start = value_at(t_end - timedelta(hours=1))
+            if p_start is None:
+                continue
+            checked = True
+            if abs(p_end - p_start) >= CADENCE_1H_THRESHOLD_HPA:
+                return True, "1h-change"
+    if not checked:
+        raise ValueError("no evaluable 1-hour change ends within the last 2 hours")
+    return False, None
+
+
+def evaluate_cadence_gate(history, station_ids, triad_result, run_start):
+    """Decide whether this run posts its routine Discord card.
+    Returns (should_post, note). FAIL-OPEN: a held post requires positive
+    evidence of quiet AND an off-hour slot; any problem in the cadence
+    computation returns (True, ...). The on-hour slot is minute < 15 of
+    `run_start` in UTC — the workflow cron ('*/15 * * * *', GitHub Actions)
+    and every timestamp in this bot are UTC."""
+    try:
+        status = (triad_result or {}).get("triad_status", "")
+        alert_active = status.startswith(CADENCE_ALERT_PREFIXES)
+        series = build_median_pressure_series(history, station_ids)
+        if not series:
+            raise ValueError("empty median series")
+        t_eval = series[-1][0]
+        escalated, rule = cadence_decision(series, alert_active, t_eval)
+        if escalated:
+            return True, f"escalated ({rule}) — posting at 15-minute cadence"
+        if run_start.minute < 15:
+            return True, "quiet, on-hour slot — posting routine hourly card"
+        return False, "quiet and off-hour"
+    except Exception as e:
+        return True, f"cadence check unavailable ({e}) — posting (fail-open)"
+
+
 def _load_tx_nm_rings():
     """TX/NM outline rings from data/tx_nm_outline.json. Graceful fallback:
     any problem returns [] and the map renders without state borders."""
@@ -1026,6 +1162,7 @@ def send_discord_alert(webhook_url, content, image_path=None):
         return False
 
 def main():
+    run_start = datetime.now(timezone.utc)
     parser = argparse.ArgumentParser(description="Atmospheric BNBI Triad Monitor")
     parser.add_argument("--stations", default=MESH_DEFAULT_STATIONS, help="Comma-separated station IDs")
     parser.add_argument("--webhook-url", default=None, help="Discord Webhook URL")
@@ -1048,11 +1185,11 @@ def main():
     # deviations). Rendering support only; any failure leaves the legacy
     # flow untouched.
     field = None
+    history = {}
     try:
-        history = {}
         for st in station_list:
-            print(f"[+] Fetching 3-hour history for {st}...")
-            history[st] = fetch_nws_history(st)
+            print(f"[+] Fetching 5-hour history for {st}...")
+            history[st] = fetch_nws_history(st, hours=5)
         field = compute_field_summary(history, station_list)
         print(f"[+] Field read: {field['sentence']}")
     except Exception as e:
@@ -1082,8 +1219,21 @@ def main():
         print("[+] Rendering Atmospheric Triad Dashboard Image...")
         image_file = render_triad_dashboard(station_data, triad_result)
 
-    # Dispatch Text + Image Embed to Discord
-    send_discord_alert(webhook_url, message, image_path=image_file)
+    # Adaptive cadence gate: the workflow wakes the bot every 15 minutes,
+    # but the routine card posts hourly when quiet and every run while
+    # escalated. The gate wraps ONLY this routine dispatch — there is no
+    # separate alert post in this bot (card and alerts are one post, and an
+    # active alert state escalates via cadence rule (c), so nothing is ever
+    # suppressed during an alert). On any doubt the gate posts (fail-open).
+    should_post, cadence_note = evaluate_cadence_gate(
+        history, station_list, triad_result, run_start)
+    if should_post:
+        print(f"CADENCE: {cadence_note}.")
+        # Dispatch Text + Image Embed to Discord
+        send_discord_alert(webhook_url, message, image_path=image_file)
+    else:
+        print("CADENCE: quiet/off-hour — routine post held "
+              "(cadence: hourly while quiet, 15-minute while escalated).")
 
 
 if __name__ == "__main__":
