@@ -24,7 +24,7 @@ import sys
 import json
 import re
 import argparse
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 import urllib.request
 import urllib.error
 import numpy as np
@@ -307,7 +307,7 @@ class WeatherBNBITrigger:
             "timestamp": datetime.now(timezone.utc).strftime("%Y-%m-%d %H:%M:%S")
         }
 
-    def format_discord_message(self, triad_result):
+    def format_discord_message(self, triad_result, field_sentence=None, field_tendency=None):
         t_str = triad_result["timestamp"]
         status = triad_result["triad_status"]
         v_net = triad_result["v_net"]
@@ -317,8 +317,10 @@ class WeatherBNBITrigger:
         grad = triad_result["p_gradient_hpa"]
         div = triad_result["v_divergence"]
 
-        lines = [
-            f"**AUTOMATED ATMOSPHERIC BNBI TRIAD MONITOR ({t_str} UTC)**",
+        lines = [f"**AUTOMATED ATMOSPHERIC BNBI TRIAD MONITOR ({t_str} UTC)**"]
+        if field_sentence:
+            lines.append(f"**{field_sentence}** (triad median ΔP {field_tendency:+.1f} hPa / 3 h)")
+        lines.extend([
             "```text",
             f"Regional Status     : {status}",
             f"Triad Network V_net : {v_net:+.4f} (Bounded [-1, +1]) | V_dot: {v_dot:+.4f}",
@@ -328,7 +330,7 @@ class WeatherBNBITrigger:
             f"Directional Spread  : {div:.4f} (V Divergence)",
             "-------------------------------------------------------------",
             "STATION BREAKDOWN:"
-        ]
+        ])
 
         for st_id, info in triad_result["stations"].items():
             m = info["metrics"]
@@ -426,6 +428,444 @@ def fetch_nws_station_data(station_id, limit=24):
     except Exception as e:
         print(f"[!] Warning: Failed fetching NOAA observations for {station_id}: {e}")
         return {"pressures": [], "gust": 0.0, "latest": {}}
+
+
+# ---------------------------------------------------------------------------
+# Field dashboard (redesign, 2026-11-26): state sentence + deviation map +
+# north-to-south deviation strip. RENDERING ONLY — the BNBI metrics, alert
+# thresholds and state machine above are untouched, and the data source is
+# the same api.weather.gov endpoint. Any failure in this lane is caught in
+# main() and falls back to render_triad_dashboard, so a render bug can never
+# silence the bot.
+# ---------------------------------------------------------------------------
+
+FIELD_MAP_LON = (-107.0, -99.0)
+FIELD_MAP_LAT = (30.5, 36.0)
+FIELD_FRESH_MINUTES = 45  # obs older than this = station has no current reading
+FIELD_OUTLINE_PATH = os.path.join(os.path.dirname(os.path.abspath(__file__)),
+                                  "data", "tx_nm_outline.json")
+
+
+def _nws_pressure(props):
+    """Bot's pressure derivation (same logic as fetch_nws_station_data)."""
+    baro = (props.get("barometricPressure") or {}).get("value")
+    slp = (props.get("seaLevelPressure") or {}).get("value")
+    p_val = None
+    raw_msg = str(props.get("rawMessage") or "")
+    m_alt = re.search(r"\bA(\d{4})\b", raw_msg)
+    if m_alt:
+        inhg = float(m_alt.group(1)) / 100.0
+        p_val = inhg * 33.8639
+    elif slp is not None:
+        p_val = slp / 100.0
+    elif baro is not None and (baro / 100.0) > 980.0:
+        p_val = baro / 100.0
+    if p_val is not None and not np.isnan(p_val) and 970.0 <= p_val <= 1050.0:
+        return float(p_val)
+    return None
+
+
+def _nws_wind_ms(props, field):
+    w = props.get(field) or {}
+    v = w.get("value")
+    if v is None:
+        return None
+    unit = w.get("unitCode", "")
+    return v / 3.6 if "km_h" in unit else v
+
+
+def fetch_nws_history(station_id, hours=4):
+    """Timestamped observations for the last `hours` hours, from the same
+    api.weather.gov observations endpoint (start/end window form).
+    Returns a time-sorted list of (datetime, pressure_hpa, gust_ms,
+    sustained_ms); any value may be None per observation."""
+    end = datetime.now(timezone.utc)
+    start = end - timedelta(hours=hours)
+    url = (f"https://api.weather.gov/stations/{station_id}/observations"
+           f"?start={start.strftime('%Y-%m-%dT%H:%M:%SZ')}"
+           f"&end={end.strftime('%Y-%m-%dT%H:%M:%SZ')}&limit=500")
+    obs = []
+    pages = 0
+    while url and pages < 10:
+        req = urllib.request.Request(
+            url,
+            headers={"User-Agent": "(WeatherBNBITriadMonitor/1.0, research-telemetry@bnbi.org)"}
+        )
+        with urllib.request.urlopen(req, timeout=15) as resp:
+            data = json.loads(resp.read().decode("utf-8"))
+        for f in data.get("features", []):
+            props = f.get("properties") or {}
+            ts = props.get("timestamp")
+            if not ts:
+                continue
+            try:
+                dt = datetime.fromisoformat(str(ts).replace("Z", "+00:00"))
+            except Exception:
+                continue
+            obs.append((dt, _nws_pressure(props),
+                        _nws_wind_ms(props, "windGust"),
+                        _nws_wind_ms(props, "windSpeed")))
+        url = (data.get("pagination") or {}).get("next")
+        pages += 1
+    obs.sort(key=lambda r: r[0])
+    return obs
+
+
+def _field_ns_order(station_ids):
+    """North-to-south strip order from STATION_META; stations within 0.05 deg
+    latitude of each other are ordered west before east."""
+    ids = [s for s in station_ids if s in STATION_META]
+    by_lat = sorted(ids, key=lambda s: -STATION_META[s]["lat"])
+    ordered, i = [], 0
+    while i < len(by_lat):
+        j = i
+        while (j + 1 < len(by_lat)
+               and abs(STATION_META[by_lat[j + 1]]["lat"]
+                       - STATION_META[by_lat[i]]["lat"]) <= 0.05):
+            j += 1
+        ordered.extend(sorted(by_lat[i:j + 1], key=lambda s: STATION_META[s]["lon"]))
+        i = j + 1
+    return ordered
+
+
+def compute_field_summary(history, station_ids):
+    """State sentence + latest deviations from timestamped history.
+
+    Tendency: triad median pressure now vs 3 hours earlier (obs nearest each
+    reference time, within 45 min). Wind: median across stations of each
+    station's strongest gust in the last 3 hours; if no station reported a
+    gust, sustained wind is used instead and the subtitle says so. A station
+    with no observation within 45 min of the latest mesh reading has NO
+    CURRENT READING: it is excluded from the median and the field."""
+    all_ts = [dt for obs in history.values() for dt, *_ in obs]
+    if not all_ts:
+        raise ValueError("no observations in history window")
+    t_ref = max(all_ts)
+
+    def nearest(sid, target):
+        best, best_d = None, None
+        for dt, p, _g, _s in history.get(sid, []):
+            if p is None:
+                continue
+            d = abs((dt - target).total_seconds()) / 60.0
+            if d <= FIELD_FRESH_MINUTES and (best_d is None or d < best_d):
+                best, best_d = p, d
+        return best
+
+    p_now, p_then = {}, {}
+    for sid in station_ids:
+        p_now[sid] = nearest(sid, t_ref)
+        p_then[sid] = nearest(sid, t_ref - timedelta(hours=3))
+    reporting = [s for s in station_ids if p_now[s] is not None]
+    down = [s for s in station_ids if p_now[s] is None]
+    if len(reporting) < 3:
+        raise ValueError(f"too few stations reporting ({len(reporting)}) for a field read")
+
+    med_now = float(np.median([p_now[s] for s in reporting]))
+    devs = {s: (float(p_now[s] - med_now) if p_now[s] is not None else float("nan"))
+            for s in station_ids}
+
+    both = [s for s in reporting if p_then[s] is not None]
+    if both:
+        tendency = float(np.median([p_now[s] for s in both])
+                         - np.median([p_then[s] for s in both]))
+    else:
+        tendency = 0.0
+
+    recent = t_ref - timedelta(hours=3)
+    gust_peaks, sust_peaks = [], []
+    for sid in station_ids:
+        gs = [g for dt, _p, g, _s in history.get(sid, []) if dt > recent and g is not None]
+        ss = [s for dt, _p, _g, s in history.get(sid, []) if dt > recent and s is not None]
+        if gs:
+            gust_peaks.append(max(gs))
+        if ss:
+            sust_peaks.append(max(ss))
+    if gust_peaks:
+        wind_val = float(np.median(gust_peaks))
+        wind_phrase = f"strongest gusts lately {wind_val:.0f} m/s"
+    else:
+        wind_val = float(np.median(sust_peaks)) if sust_peaks else 0.0
+        wind_phrase = f"typical wind lately (no gusts reported) {wind_val:.0f} m/s"
+
+    # State sentence — first matching rule wins (design frozen in the mock).
+    if tendency <= -2.0:
+        sentence = "FRONT PASSAGE — pressure dropping fast across the triad"
+    elif tendency >= 2.0:
+        sentence = "PRESSURE CLIMBING — high pressure building in across the triad"
+    elif wind_val >= 15.0:
+        sentence = "WINDY AND UNSETTLED — gusts up across the mesh"
+    elif abs(tendency) <= 1.0:
+        sentence = "CALM AND STEADY — pressure holding level across the triad"
+    else:
+        direction = "up" if tendency > 0 else "down"
+        sentence = f"QUIET DRIFT — pressure easing {direction} slowly"
+    subtitle = (f"Triad median pressure changed {tendency:+.1f} hPa in the last 3 hours · "
+                f"{wind_phrase} · {t_ref - timedelta(hours=3):%Y-%m-%d %H:%M} "
+                f"to {t_ref:%Y-%m-%d %H:%M} (UTC)")
+
+    return {
+        "sentence": sentence,
+        "subtitle": subtitle,
+        "tendency": tendency,
+        "wind_ms": wind_val,
+        "t_ref": t_ref,
+        "devs": devs,
+        "reporting": reporting,
+        "down": down,
+        "order": _field_ns_order(station_ids),
+    }
+
+
+def _load_tx_nm_rings():
+    """TX/NM outline rings from data/tx_nm_outline.json. Graceful fallback:
+    any problem returns [] and the map renders without state borders."""
+    try:
+        with open(FIELD_OUTLINE_PATH) as fh:
+            gj = json.load(fh)
+        rings = []
+        for feat in gj.get("features", []):
+            geom = feat.get("geometry") or {}
+            if geom.get("type") == "Polygon":
+                rings.append(geom["coordinates"][0])
+            elif geom.get("type") == "MultiPolygon":
+                rings.extend(p[0] for p in geom["coordinates"])
+        return [np.asarray(r, dtype=float) for r in rings]
+    except Exception as e:
+        print(f"[!] TX/NM outline unavailable ({e}); map renders without state borders.")
+        return []
+
+
+def _gaussian_blur(field, sigma_cells):
+    """Separable gaussian blur (numpy only), edge-padded."""
+    radius = max(1, int(3 * sigma_cells))
+    x = np.arange(-radius, radius + 1)
+    kern = np.exp(-(x ** 2) / (2 * sigma_cells ** 2))
+    kern /= kern.sum()
+    out = field
+    for axis in (0, 1):
+        padded = np.pad(out, [(radius, radius) if a == axis else (0, 0)
+                              for a in range(2)], mode="edge")
+        out = np.apply_along_axis(
+            lambda m: np.convolve(m, kern, mode="valid"), axis, padded)
+    return out
+
+
+def render_field_dashboard(field, station_ids, output_filename="field_dashboard.png"):
+    import matplotlib
+    matplotlib.use("Agg")
+    import matplotlib.pyplot as plt
+    from matplotlib.colors import LinearSegmentedColormap
+    from matplotlib.lines import Line2D
+    from matplotlib.patches import Patch, Polygon as MplPolygon
+
+    devs = field["devs"]
+    down = set(field["down"])
+    reporting = [s for s in field["reporting"] if s in STATION_META]
+    ordered = field["order"]
+    t_ref = field["t_ref"]
+    time_label = t_ref.strftime("%H:%M")
+    if len(reporting) < 3:
+        raise ValueError("too few reporting stations with coordinates to map")
+
+    # ---- interpolate the deviation field (IDW power 2 + smoothing) --------
+    gx = np.linspace(FIELD_MAP_LON[0], FIELD_MAP_LON[1], 220)
+    gy = np.linspace(FIELD_MAP_LAT[0], FIELD_MAP_LAT[1], 150)
+    GX, GY = np.meshgrid(gx, gy)
+    coslat = np.cos(np.radians(33.3))
+    sx = np.array([STATION_META[s]["lon"] for s in reporting])
+    sy = np.array([STATION_META[s]["lat"] for s in reporting])
+    sv = np.array([devs[s] for s in reporting])
+    dx = (GX[:, :, None] - sx[None, None, :]) * coslat
+    dy = GY[:, :, None] - sy[None, None, :]
+    dist = np.sqrt(dx ** 2 + dy ** 2)
+    w = 1.0 / np.maximum(dist, 1e-6) ** 2
+    ffield = (w * sv[None, None, :]).sum(axis=2) / w.sum(axis=2)
+    ffield = _gaussian_blur(ffield, sigma_cells=4.0)
+    nearest_d = dist.min(axis=2)
+    field_disp = np.where(nearest_d <= 2.6, ffield, np.nan)
+
+    # ---- figure ------------------------------------------------------------
+    BG, PANEL, BLUE, TEXT, MUTED = "#12151c", "#1a1f2c", "#64b5f6", "#cfd8dc", "#90a4ae"
+    fig = plt.figure(figsize=(13, 11), facecolor=BG)
+    gs = fig.add_gridspec(2, 1, height_ratios=[3.6, 1.7], hspace=0.42,
+                          left=0.085, right=0.885, top=0.86, bottom=0.098)
+    fig.suptitle(field["sentence"], color="white", fontsize=17, weight="bold", y=0.978)
+    fig.text(0.5, 0.945, field["subtitle"], color=MUTED, fontsize=10.5, ha="center")
+
+    # ===== MAIN PANEL — THE MAP =====
+    axm = fig.add_subplot(gs[0], facecolor=PANEL)
+    state_rings = _load_tx_nm_rings()
+    for ring in state_rings:
+        axm.add_patch(MplPolygon(ring, closed=True, facecolor="#202635",
+                                 edgecolor="none", zorder=1))
+    if state_rings:
+        state_label_kw = dict(color="#b0bec5", fontsize=10.5, weight="bold",
+                              ha="center", va="center", zorder=7,
+                              bbox=dict(facecolor=BG, alpha=0.55,
+                                        edgecolor="none", pad=1.6))
+        axm.text(-105.9, 35.35, "NEW\nMEXICO", **state_label_kw)
+        axm.text(-99.7, 33.9, "TEXAS", **state_label_kw)
+
+    # the bubble: soft filled contours of the deviation field
+    div_cmap = LinearSegmentedColormap.from_list(
+        "dev", ["#b71c1c", "#ef5350", "#5b2a30", "#232a3a",
+                "#2c4a6b", "#42a5f5", "#90caf9"])
+    vmax = max(1.8, float(np.max(np.abs(sv))))
+    base_levels = [-1.8, -1.2, -0.8, -0.5, -0.25, -0.08,
+                   0.08, 0.25, 0.5, 0.8, 1.2, 1.8]
+    levels = [l for l in base_levels if abs(l) < vmax]
+    if vmax > 1.8:
+        levels = [-vmax] + levels + [vmax]
+    axm.contourf(GX, GY, field_disp, levels=levels, cmap=div_cmap,
+                 alpha=0.88, zorder=3, antialiased=True)
+    # the boundary: zero line of the field, dashed white on the bubble's edge
+    zero = axm.contour(GX, GY, field_disp, levels=[0.0], colors="white",
+                       linestyles="--", linewidths=1.7, zorder=4)
+    try:
+        axm.clabel(zero, fmt={0.0: "indicative boundary"}, fontsize=8.5,
+                   inline=True, inline_spacing=6)
+    except Exception:
+        pass
+
+    # state borders on top of the field, so the map reads as a map
+    for ring in state_rings:
+        axm.plot(ring[:, 0], ring[:, 1], color="#90a4ae", lw=1.2,
+                 alpha=0.9, zorder=5)
+
+    # stations: SOLID dots in flat colors (blue above median, red below,
+    # light grey on it). No current reading = HOLLOW white ring, the only
+    # hollow marker on the map.
+    for sid in ordered:
+        m = STATION_META[sid]
+        if sid in down:
+            axm.scatter([m["lon"]], [m["lat"]], s=150, zorder=6,
+                        facecolors="none", edgecolor="white", linewidth=1.8)
+            continue
+        d = devs[sid]
+        if abs(d) < 0.05:
+            d = 0.0
+        dot_color = "#42a5f5" if d > 0 else ("#ef5350" if d < 0 else "#b0bec5")
+        axm.scatter([m["lon"]], [m["lat"]], s=120, zorder=6,
+                    c=[dot_color], edgecolor="white", linewidth=1.3)
+    label_off = {  # (dx, dy, ha) in degrees
+        "KCVS": (-0.12, 0.16, "right"),
+        "KPVW": (0.12, 0.14, "left"),
+        "KLBB": (0.13, -0.05, "left"),
+        "KROW": (-0.12, 0.22, "right"),
+        "KLUV": (0.10, -0.30, "left"),
+        "KSNK": (0.12, 0.10, "left"),
+        "KHOB": (0.0, 0.27, "center"),
+        "KCNM": (-0.12, 0.02, "right"),
+        "KMAF": (0.12, -0.10, "left"),
+        "KINK": (-0.12, -0.10, "right"),
+    }
+    for sid in ordered:
+        m = STATION_META[sid]
+        dxl, dyl, ha = label_off.get(sid, (0.12, 0.14, "left"))
+        axm.text(m["lon"] + dxl, m["lat"] + dyl, f"{sid} · {m['city']}",
+                 color="white", fontsize=8.8, weight="bold", ha=ha,
+                 va="center", zorder=7,
+                 bbox=dict(facecolor=BG, alpha=0.55, edgecolor="none", pad=1.2))
+
+    axm.set_xlim(*FIELD_MAP_LON)
+    axm.set_ylim(*FIELD_MAP_LAT)
+    axm.set_aspect(1.0 / coslat, adjustable="box")
+    axm.set_title(f"THE MESH ON THE MAP — latest pressure vs the triad median "
+                  f"({time_label} UTC)", color=BLUE, fontsize=11.5, weight="bold", pad=10)
+    axm.set_xticks([-106, -104, -102, -100])
+    axm.set_xticklabels(["106°W", "104°W", "102°W", "100°W"],
+                        color=MUTED, fontsize=9)
+    axm.set_yticks([31, 32, 33, 34, 35, 36])
+    axm.set_yticklabels(["31°N", "32°N", "33°N", "34°N", "35°N", "36°N"],
+                        color=MUTED, fontsize=9)
+    axm.tick_params(colors=MUTED)
+    axm.grid(True, color="#ffffff", alpha=0.05, ls=":")
+    for sp in axm.spines.values():
+        sp.set_color("#37474f")
+    legend = axm.legend(handles=[
+        Patch(facecolor="#42a5f5", alpha=0.85,
+              label="Above the triad median — the bubble"),
+        Patch(facecolor="#ef5350", alpha=0.85,
+              label="Below the triad median"),
+        Line2D([0], [0], color="white", lw=1.7, ls="--",
+               label="Indicative boundary — where readings flip from above "
+                     "to below the triad median (coarse: 10 stations)"),
+        Line2D([0], [0], color="white", lw=0, marker="o", markersize=9,
+               markerfacecolor="none", markeredgewidth=1.6,
+               label="Hollow = station has no current reading"),
+    ], loc="lower left", facecolor=PANEL, edgecolor="#37474f",
+        labelcolor=TEXT, fontsize=8.8)
+    legend.get_frame().set_alpha(0.92)
+    legend.set_zorder(8)
+
+    # ===== BOTTOM — north-to-south deviation strip =====
+    ax2 = fig.add_subplot(gs[1], facecolor=PANEL)
+    pos2 = ax2.get_position()
+    ax2.set_position([0.125, pos2.y0, 0.885 - 0.125, pos2.height])
+    xmax = max(1.75, float(np.ceil(np.max(np.abs(sv)) * 1.3 * 4) / 4))
+    ypos = np.arange(len(ordered))[::-1]
+    for y, sid in zip(ypos, ordered):
+        d = devs[sid]
+        if sid in down or np.isnan(d):  # station down: no bar, say so
+            ax2.text(0.08, y, "no current reading", color=MUTED, fontsize=9.5,
+                     style="italic", va="center")
+            continue
+        if abs(d) < 0.05:
+            d = 0.0
+        color = "#42a5f5" if d >= 0 else "#ef5350"
+        ax2.barh(y, d, color=color, height=0.55, edgecolor=TEXT, lw=0.8)
+        label = f"{d:+.1f}"
+        if d >= 0:
+            ax2.text(d + 0.06, y, label, color=TEXT, fontsize=10, weight="bold", va="center")
+        else:
+            ax2.text(d - 0.06, y, label, color=TEXT, fontsize=10, weight="bold",
+                     va="center", ha="right")
+    ax2.axvline(0, color="white", lw=1.0, ls=(0, (4, 3)))
+    ax2.set_yticks(list(ypos))
+    ax2.set_yticklabels([f"{sid} · {STATION_META[sid]['city']}" for sid in ordered],
+                        color=TEXT, fontsize=9.5, weight="bold")
+    ax2.set_xlim(-xmax, xmax)
+    ax2.set_title("STATION PRESSURE DEVIATION (hPa vs triad median) — stations ordered north to south "
+                  "(a front sweeps down this list)",
+                  color=BLUE, fontsize=11, weight="bold", pad=10)
+    ax2.set_xlabel(f"+ above the median · − below the median · latest reading {time_label} UTC",
+                   color=MUTED, fontsize=9.5)
+    ax2.tick_params(axis="x", colors=MUTED, labelsize=9)
+    ax2.tick_params(axis="y", length=0)
+    ax2.grid(True, axis="x", color="#ffffff", alpha=0.07, ls=":")
+    for sp in ax2.spines.values():
+        sp.set_color("#37474f")
+    ytrans = ax2.get_yaxis_transform()
+    ax2.text(1.012, ypos[0], "NORTH ▲", transform=ytrans, color=BLUE,
+             fontsize=9.5, weight="bold", va="center", ha="left", clip_on=False)
+    ax2.text(1.012, ypos[-1], "SOUTH ▼", transform=ytrans, color=BLUE,
+             fontsize=9.5, weight="bold", va="center", ha="left", clip_on=False)
+
+    # caption under the map: the gap-filling convention, in plain words
+    fig.canvas.draw()
+    mpos = axm.get_position()
+    fig.text((mpos.x0 + mpos.x1) / 2, mpos.y0 - 0.040,
+             "Boundary is read from the pattern across stations — a station with "
+             "no current reading shows hollow and the field fills across it.",
+             color=MUTED, fontsize=9.3, style="italic", ha="center")
+
+    fig.text(0.5, 0.050,
+             f"Data: NOAA NWS api.weather.gov · {len(station_ids)}-station "
+             "West Texas / SE New Mexico mesh",
+             color="#78909c", fontsize=9, weight="bold", ha="center")
+    fig.text(0.5, 0.028,
+             "Map boundary: the zero line of the station pressure deviations, interpolated "
+             "(inverse-distance weighting, smoothed) across the mesh,",
+             color="#78909c", fontsize=8.2, ha="center")
+    fig.text(0.5, 0.007,
+             "blanked far from any station — indicative only; with 10 stations the true "
+             "frontal position can sit well away from this line.",
+             color="#78909c", fontsize=8.2, ha="center")
+
+    fig.savefig(output_filename, dpi=150, facecolor=BG)
+    plt.close(fig)
+    return output_filename
 
 
 def render_triad_dashboard(station_data, triad_result, output_filename="triad_dashboard.png"):
@@ -603,15 +1043,44 @@ def main():
 
     monitor = WeatherBNBITrigger()
     triad_result = monitor.evaluate_triad(station_data)
-    message = monitor.format_discord_message(triad_result)
+
+    # Field summary for the redesigned dashboard (state sentence + latest
+    # deviations). Rendering support only; any failure leaves the legacy
+    # flow untouched.
+    field = None
+    try:
+        history = {}
+        for st in station_list:
+            print(f"[+] Fetching 3-hour history for {st}...")
+            history[st] = fetch_nws_history(st)
+        field = compute_field_summary(history, station_list)
+        print(f"[+] Field read: {field['sentence']}")
+    except Exception as e:
+        print(f"[!] Field summary unavailable ({e}); legacy dashboard will be used.")
+        field = None
+
+    message = monitor.format_discord_message(
+        triad_result,
+        field_sentence=field["sentence"] if field else None,
+        field_tendency=field["tendency"] if field else None)
 
     print("\n--- FORMATTED DISCORD PAYLOAD ---")
     print(message)
     print("---------------------------------\n")
 
-    # Render Visual Dashboard Image Card
-    print("[+] Rendering Atmospheric Triad Dashboard Image...")
-    image_file = render_triad_dashboard(station_data, triad_result)
+    # Render the redesigned field dashboard; on ANY render failure fall back
+    # to the legacy dashboard so a figure bug can never silence the bot.
+    image_file = None
+    if field is not None:
+        try:
+            print("[+] Rendering field dashboard (map + deviation strip)...")
+            image_file = render_field_dashboard(field, station_list)
+        except Exception as e:
+            print(f"[!] Field dashboard render failed ({e}); falling back to legacy dashboard.")
+            image_file = None
+    if image_file is None:
+        print("[+] Rendering Atmospheric Triad Dashboard Image...")
+        image_file = render_triad_dashboard(station_data, triad_result)
 
     # Dispatch Text + Image Embed to Discord
     send_discord_alert(webhook_url, message, image_path=image_file)
