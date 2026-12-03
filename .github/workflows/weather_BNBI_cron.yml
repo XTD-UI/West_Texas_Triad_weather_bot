@@ -8,6 +8,8 @@ on:
 jobs:
   poll-and-alert:
     runs-on: ubuntu-latest
+    permissions:
+      contents: write  # lets the archive step commit data/ and cards/ back to the repo
     steps:
       - uses: actions/checkout@v4
 
@@ -25,3 +27,17 @@ jobs:
           DISCORD_WEBHOOK_URL_2: ${{ secrets.DISCORD_WEBHOOK_URL_2 }}
         run: |
           python weather_BNBI_trigger.py --stations KROW,KCVS,KCNM,KHOB,KINK,KPVW,KLBB,KLUV,KSNK,KMAF --webhook-url "$DISCORD_WEBHOOK_URL"
+
+      - name: Archive run data and card
+        if: always()
+        run: |
+          git config user.name "weatherbot-archiver"
+          git config user.email "weatherbot-archiver@users.noreply.github.com"
+          git add data/station_reads.csv || true
+          if [ -d cards ]; then git add cards/; fi
+          if git diff --cached --quiet; then
+            echo "No archive changes to commit."
+          else
+            git commit -m "Archive WeatherBot run (station reads + card)"
+            git push || (git pull --rebase && git push)
+          fi
