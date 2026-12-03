@@ -24,6 +24,8 @@ import sys
 import json
 import re
 import argparse
+import csv
+import shutil
 from datetime import datetime, timedelta, timezone
 import urllib.request
 import urllib.error
@@ -1161,6 +1163,154 @@ def send_discord_alert(webhook_url, content, image_path=None):
         print(f"[!] Discord dispatch error: {e}")
         return False
 
+
+# ---------------------------------------------------------------------------
+# Run archiver (2026-12-03, YouTube build step 1): after each run's read and
+# render, append one CSV row per station and save a copy of the rendered
+# card. Purely additive — every part is failure-isolated, so an archive
+# error can never break, delay, or alter the Discord post or the cadence
+# gate. No math, threshold, cadence, gate, or render code is touched.
+#
+# Staleness is preserved per station (observation timestamp, age in
+# minutes, stale flag). A stale station is a HOLE in the field — the honest
+# read of where the mesh was blind — and the archive keeps it a hole:
+# future re-renders and animation must NOT interpolate across stale
+# stations to fill it. A station whose fetch returned no observation at
+# all is archived as stale with its observation-derived fields blank (the
+# metrics defaults for an empty series are code fallbacks, not readings).
+# ---------------------------------------------------------------------------
+
+_ARCHIVE_BASE = os.path.dirname(os.path.abspath(__file__))
+ARCHIVE_CSV_PATH = os.path.join(_ARCHIVE_BASE, "data", "station_reads.csv")
+ARCHIVE_CARDS_DIR = os.path.join(_ARCHIVE_BASE, "cards")
+
+ARCHIVE_CSV_COLUMNS = [
+    "run_ts_utc", "station_id", "obs_ts_utc", "obs_age_min", "stale",
+    "pressure_hpa", "temperature_c", "temperature_f", "dewpoint_c",
+    "relative_humidity_pct", "wind_speed_ms", "wind_dir_deg",
+    "wind_gust_ms", "pressure_samples", "v_sys", "ratio_z0",
+    "severity", "state_code", "field_dev_hpa",
+]
+
+
+def _obs_prop(props, field):
+    """Numeric value of an api.weather.gov observation property, or None."""
+    try:
+        v = (props.get(field) or {}).get("value")
+        return None if v is None else float(v)
+    except Exception:
+        return None
+
+
+def _obs_temp_c(props):
+    """Latest temperature in degC (the API serves wmoUnit:degC; a degF
+    unitCode is converted defensively), or None."""
+    try:
+        w = props.get("temperature") or {}
+        v = w.get("value")
+        if v is None:
+            return None
+        v = float(v)
+        if "degF" in str(w.get("unitCode") or ""):
+            return (v - 32.0) * 5.0 / 9.0
+        return v
+    except Exception:
+        return None
+
+
+def _blank_if_no_obs(value, has_obs):
+    return value if has_obs else ""
+
+
+def archive_run(run_start, station_ids, triad_result, image_file, field=None):
+    """Archive this run: one CSV row per station + a copy of the card PNG.
+    The CSV half and the PNG half are isolated from each other, and neither
+    can raise into main()."""
+    run_ts = run_start.strftime("%Y-%m-%dT%H:%M:%SZ")
+    devs = {}
+    if field is not None:
+        try:
+            devs = field.get("devs") or {}
+        except Exception:
+            devs = {}
+
+    # --- per-station CSV rows -------------------------------------------
+    try:
+        rows = []
+        for sid in station_ids:
+            info = (triad_result.get("stations") or {}).get(sid) or {}
+            metrics = info.get("metrics") or {}
+            state = info.get("state") or {}
+            props = info.get("latest_obs") or {}
+            obs_ts = props.get("timestamp") or ""
+            has_obs = bool(obs_ts)
+            stale = bool(info.get("stale")) or not has_obs
+            temp_c = _obs_temp_c(props) if has_obs else None
+            dew_c = _obs_prop(props, "dewpoint") if has_obs else None
+            rh = _obs_prop(props, "relativeHumidity") if has_obs else None
+            wind_ms = _nws_wind_ms(props, "windSpeed") if has_obs else None
+            wind_dir = _obs_prop(props, "windDirection") if has_obs else None
+            dev = devs.get(sid)
+            if dev is not None and isinstance(dev, float) and np.isnan(dev):
+                dev = None  # no current reading: the hole stays blank
+            pressure = metrics.get("p_current", "")
+            if has_obs and pressure != "":
+                pressure = round(float(pressure), 2)
+            gust = info.get("gust_ms", "")
+            if has_obs and gust != "":
+                gust = round(float(gust), 1)
+            rows.append({
+                "run_ts_utc": run_ts,
+                "station_id": sid,
+                "obs_ts_utc": obs_ts,
+                "obs_age_min": ("" if info.get("obs_age_min") is None
+                                else round(float(info["obs_age_min"]), 1)),
+                "stale": stale,
+                "pressure_hpa": _blank_if_no_obs(pressure, has_obs),
+                "temperature_c": "" if temp_c is None else round(temp_c, 1),
+                "temperature_f": ("" if temp_c is None
+                                  else round(temp_c * 9.0 / 5.0 + 32.0, 1)),
+                "dewpoint_c": "" if dew_c is None else round(dew_c, 1),
+                "relative_humidity_pct": "" if rh is None else round(rh, 1),
+                "wind_speed_ms": "" if wind_ms is None else round(wind_ms, 1),
+                "wind_dir_deg": "" if wind_dir is None else wind_dir,
+                "wind_gust_ms": _blank_if_no_obs(gust, has_obs),
+                "pressure_samples": metrics.get("sample_count", ""),
+                "v_sys": metrics.get("v_sys", ""),
+                "ratio_z0": metrics.get("ratio_z0", ""),
+                "severity": state.get("severity", ""),
+                "state_code": state.get("state_code", ""),
+                "field_dev_hpa": "" if dev is None else round(float(dev), 2),
+            })
+        os.makedirs(os.path.dirname(ARCHIVE_CSV_PATH), exist_ok=True)
+        write_header = (not os.path.exists(ARCHIVE_CSV_PATH)
+                        or os.path.getsize(ARCHIVE_CSV_PATH) == 0)
+        with open(ARCHIVE_CSV_PATH, "a", newline="") as fh:
+            writer = csv.DictWriter(fh, fieldnames=ARCHIVE_CSV_COLUMNS)
+            if write_header:
+                writer.writeheader()
+            writer.writerows(rows)
+        print(f"[+] Archived {len(rows)} station rows to "
+              f"{os.path.relpath(ARCHIVE_CSV_PATH)}")
+    except Exception as e:
+        print(f"[!] Archiver: CSV append failed ({e}); continuing.")
+
+    # --- rendered card PNG ------------------------------------------------
+    try:
+        if image_file and os.path.exists(image_file):
+            day_dir = os.path.join(ARCHIVE_CARDS_DIR,
+                                   run_start.strftime("%Y-%m-%d"))
+            os.makedirs(day_dir, exist_ok=True)
+            dest = os.path.join(day_dir,
+                                run_start.strftime("%H%M%SZ") + ".png")
+            shutil.copyfile(image_file, dest)
+            print(f"[+] Archived card image to {os.path.relpath(dest)}")
+        else:
+            print("[!] Archiver: no rendered card image to archive.")
+    except Exception as e:
+        print(f"[!] Archiver: card save failed ({e}); continuing.")
+
+
 def main():
     run_start = datetime.now(timezone.utc)
     parser = argparse.ArgumentParser(description="Atmospheric BNBI Triad Monitor")
@@ -1218,6 +1368,16 @@ def main():
     if image_file is None:
         print("[+] Rendering Atmospheric Triad Dashboard Image...")
         image_file = render_triad_dashboard(station_data, triad_result)
+
+    # Run archiver (2026-12-03, additive + failure-isolated): record this
+    # run's per-station reads and rendered card for the YouTube timelapse
+    # build. Runs on EVERY run, whatever the cadence gate decides below,
+    # and can never affect the gate or the post.
+    try:
+        archive_run(run_start, station_list, triad_result, image_file,
+                    field=field)
+    except Exception as e:
+        print(f"[!] Archiver failed ({e}); continuing.")
 
     # Adaptive cadence gate: the workflow wakes the bot every 15 minutes,
     # but the routine card posts hourly when quiet and every run while
