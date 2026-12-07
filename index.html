@@ -100,8 +100,8 @@
   <footer>
     <h3>How this page works</h3>
     <p>Every time this page opens, it reads the newest files the WeatherBot already publishes — the station archive and the latest dashboard card. The page holds no data of its own. A thousand viewers cost the same as ten, because GitHub does the serving.</p>
-    <p>Freshness is the bot&rsquo;s cadence, not this page&rsquo;s: the read above is stamped with its run time, plainly. Stale stations are shown as holes — blank where no fresh reading exists — never filled in.</p>
-    <p>Data: <code>data/station_reads.csv</code> &middot; Card: <code>cards/YYYY-MM-DD/HHMMSSZ.png</code> &middot; Built for the Uniserve readout, rung one. $0.</p>
+    <p>Freshness is the bot&rsquo;s cadence, not this page&rsquo;s: the read above is stamped with its run time, plainly. The page now reads the repo&rsquo;s live files, so a bot run lands here without anyone re-publishing the page. Stale stations are shown as holes — blank where no fresh reading exists — never filled in.</p>
+    <p>Data: live from the repo &mdash; <code>raw.githubusercontent.com/XTD-UI/West_Texas_Triad_weather_bot/main/data/station_reads.csv</code> &middot; Card: same repo, <code>cards/YYYY-MM-DD/HHMMSSZ.png</code> &middot; No Pages rebuild needed: the next bot run shows up on its own. Built for the Uniserve readout, rung one. $0.</p>
   </footer>
 </div>
 
@@ -115,6 +115,10 @@ var STATIONS = [
   ["KLBB", "Lubbock"], ["KLUV", "Lamesa"], ["KSNK", "Snyder"],
   ["KMAF", "Midland"]
 ];
+/* Live data: read straight from the repo, not from the Pages build snapshot.
+   Bot commits do not trigger a Pages rebuild, so the relative copy went stale
+   between visits. raw.githubusercontent.com serves the current file instead. */
+var LIVE_BASE = "https://raw.githubusercontent.com/XTD-UI/West_Texas_Triad_weather_bot/main/";
 var CITY = {};
 STATIONS.forEach(function (s) { CITY[s[0]] = s[1]; });
 
@@ -193,7 +197,7 @@ function render(latestRun, allRuns, rows) {
 
   var runDate = latestRun.slice(0, 10);
   var runClock = latestRun.slice(11, 19).replace(/:/g, "") + "Z";
-  var cardPath = "cards/" + runDate + "/" + runClock + ".png";
+  var cardPath = LIVE_BASE + "cards/" + runDate + "/" + runClock + ".png";
 
   var html = "";
   html += '<section class="status st-' + status + '">';
@@ -262,10 +266,17 @@ function render(latestRun, allRuns, rows) {
   };
 }
 
-fetch("data/station_reads.csv", { cache: "no-store" })
+fetch(LIVE_BASE + "data/station_reads.csv?fresh=" + Date.now(), { cache: "no-store" })
   .then(function (resp) {
-    if (!resp.ok) throw new Error("archive returned " + resp.status);
+    if (!resp.ok) throw new Error("live archive returned " + resp.status);
     return resp.text();
+  })
+  .catch(function () {
+    /* Fallback: the copy published with the page, if the live address is unreachable. */
+    return fetch("data/station_reads.csv", { cache: "no-store" }).then(function (resp) {
+      if (!resp.ok) throw new Error("archive returned " + resp.status);
+      return resp.text();
+    });
   })
   .then(function (text) {
     var parsed = parseCSV(text);
@@ -286,7 +297,7 @@ fetch("data/station_reads.csv", { cache: "no-store" })
   .catch(function (err) {
     document.getElementById("app").innerHTML =
       '<div class="error"><b>The archive could not be read.</b><br>' +
-      'This page expects <code>data/station_reads.csv</code> beside it in the repository. ' +
+      'This page reads the live archive at <code>raw.githubusercontent.com/XTD-UI/West_Texas_Triad_weather_bot/main/data/station_reads.csv</code> (falling back to the copy beside it). ' +
       esc(err.message) + '</div>';
   });
 </script>
