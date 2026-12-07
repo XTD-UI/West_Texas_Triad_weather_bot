@@ -1,0 +1,294 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Uniserve — West Texas Triad</title>
+<link rel="icon" type="image/png" sizes="32x32" href="favicon-32.png">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<link rel="manifest" href="site.webmanifest">
+<meta name="theme-color" content="#0f141a">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Uniserve">
+<style>
+  :root {
+    --bg: #0f141a; --panel: #182028; --panel2: #1f2933;
+    --ink: #e8eef2; --muted: #9fb0bd; --line: #2c3a46;
+    --red: #ff5a5a; --amber: #ffc93c; --orange: #ff9f43;
+    --green: #5fd68a; --grey: #8a9aa8; --blue: #6cb8ff;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0; background: var(--bg); color: var(--ink);
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+    line-height: 1.45;
+  }
+  .wrap { max-width: 960px; margin: 0 auto; padding: 20px 16px 48px; }
+  header { margin-bottom: 16px; }
+  header h1 { margin: 0 0 2px; font-size: 26px; letter-spacing: .2px; }
+  header .sub { color: var(--muted); font-size: 14px; }
+  .status {
+    border: 1px solid var(--line); border-left-width: 6px;
+    background: var(--panel); border-radius: 10px;
+    padding: 16px 18px; margin: 16px 0;
+  }
+  .status .word { font-size: 30px; font-weight: 800; letter-spacing: .5px; line-height: 1.1; }
+  .status .meaning { color: var(--muted); margin-top: 4px; font-size: 15px; }
+  .status .asof { margin-top: 10px; font-size: 14px; }
+  .status .asof b { font-weight: 700; }
+  .status.st-CRITICAL { border-left-color: var(--red); }
+  .status.st-CRITICAL .word { color: var(--red); }
+  .status.st-WARNING { border-left-color: var(--amber); }
+  .status.st-WARNING .word { color: var(--amber); }
+  .status.st-ELEVATED { border-left-color: var(--orange); }
+  .status.st-ELEVATED .word { color: var(--orange); }
+  .status.st-NOMINAL { border-left-color: var(--green); }
+  .status.st-NOMINAL .word { color: var(--green); }
+  .status.st-STALE { border-left-color: var(--grey); }
+  .status.st-STALE .word { color: var(--grey); }
+  .counts { color: var(--muted); font-size: 13px; margin-top: 8px; }
+  figure.card { margin: 16px 0; }
+  figure.card img {
+    width: 100%; height: auto; display: block;
+    border: 1px solid var(--line); border-radius: 10px;
+  }
+  figure.card figcaption { color: var(--muted); font-size: 13px; margin-top: 6px; }
+  h2 { font-size: 18px; margin: 24px 0 8px; }
+  .tablewrap { overflow-x: auto; border: 1px solid var(--line); border-radius: 10px; }
+  table { width: 100%; border-collapse: collapse; background: var(--panel); font-size: 14px; }
+  th, td { padding: 9px 10px; text-align: left; border-bottom: 1px solid var(--line); white-space: nowrap; }
+  th { color: var(--muted); font-weight: 600; font-size: 12px; text-transform: uppercase; letter-spacing: .4px; }
+  tr:last-child td { border-bottom: none; }
+  tr.stale td { color: var(--muted); }
+  tr.stale td.station { color: var(--ink); }
+  .hole { color: var(--grey); font-style: italic; }
+  .badge {
+    display: inline-block; padding: 2px 8px; border-radius: 999px;
+    font-size: 12px; font-weight: 700; letter-spacing: .3px;
+  }
+  .badge.CRITICAL { background: rgba(255,90,90,.16); color: var(--red); }
+  .badge.WARNING { background: rgba(255,201,60,.14); color: var(--amber); }
+  .badge.ELEVATED { background: rgba(255,159,67,.14); color: var(--orange); }
+  .badge.NOMINAL { background: rgba(95,214,138,.14); color: var(--green); }
+  .badge.LOW { background: rgba(108,184,255,.14); color: var(--blue); }
+  .badge.STALE { background: rgba(138,154,168,.16); color: var(--grey); }
+  .note { color: var(--muted); font-size: 13px; margin-top: 10px; }
+  footer {
+    margin-top: 32px; padding-top: 16px; border-top: 1px solid var(--line);
+    color: var(--muted); font-size: 13px;
+  }
+  footer h3 { color: var(--ink); font-size: 14px; margin: 0 0 6px; }
+  footer p { margin: 6px 0; }
+  footer code { color: var(--ink); background: var(--panel2); padding: 1px 5px; border-radius: 4px; font-size: 12px; }
+  .error {
+    border: 1px solid var(--red); background: rgba(255,90,90,.08);
+    border-radius: 10px; padding: 16px 18px; margin: 16px 0;
+  }
+  .loading { color: var(--muted); padding: 24px 0; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <h1>Uniserve &middot; West Texas Triad</h1>
+    <div class="sub">The WeatherBot read, published — not served. One page, always as fresh as the bot&rsquo;s last run.</div>
+  </header>
+
+  <div id="app"><p class="loading">Reading the latest bot run&hellip;</p></div>
+
+  <footer>
+    <h3>How this page works</h3>
+    <p>Every time this page opens, it reads the newest files the WeatherBot already publishes — the station archive and the latest dashboard card. The page holds no data of its own. A thousand viewers cost the same as ten, because GitHub does the serving.</p>
+    <p>Freshness is the bot&rsquo;s cadence, not this page&rsquo;s: the read above is stamped with its run time, plainly. Stale stations are shown as holes — blank where no fresh reading exists — never filled in.</p>
+    <p>Data: <code>data/station_reads.csv</code> &middot; Card: <code>cards/YYYY-MM-DD/HHMMSSZ.png</code> &middot; Built for the Uniserve readout, rung one. $0.</p>
+  </footer>
+</div>
+
+<script>
+"use strict";
+
+/* Station order and cities, as the bot defines them. */
+var STATIONS = [
+  ["KROW", "Roswell"], ["KCVS", "Clovis"], ["KCNM", "Carlsbad"],
+  ["KHOB", "Hobbs"],   ["KINK", "Wink"],   ["KPVW", "Plainview"],
+  ["KLBB", "Lubbock"], ["KLUV", "Lamesa"], ["KSNK", "Snyder"],
+  ["KMAF", "Midland"]
+];
+var CITY = {};
+STATIONS.forEach(function (s) { CITY[s[0]] = s[1]; });
+
+/* The bot's own triad rule: stale stations don't vote. */
+var TRIAD = {
+  "CRITICAL": "Mesoscale Disruption Detected",
+  "WARNING":  "Precursor Atmospheric Strain Detected",
+  "ELEVATED": "Mesoscale Gradient Active",
+  "NOMINAL":  "Regional Isobaric Equilibrium",
+  "STALE":    "All Station Feeds Stale — No Live Vote"
+};
+
+function parseCSV(text) {
+  var rows = [], row = [], field = "", inQuotes = false;
+  for (var i = 0; i < text.length; i++) {
+    var c = text[i];
+    if (inQuotes) {
+      if (c === '"') {
+        if (text[i + 1] === '"') { field += '"'; i++; }
+        else { inQuotes = false; }
+      } else { field += c; }
+    } else if (c === '"') { inQuotes = true; }
+    else if (c === ",") { row.push(field); field = ""; }
+    else if (c === "\n" || c === "\r") {
+      if (c === "\r" && text[i + 1] === "\n") i++;
+      row.push(field); field = "";
+      if (row.length > 1 || row[0] !== "") rows.push(row);
+      row = [];
+    } else { field += c; }
+  }
+  if (field !== "" || row.length) { row.push(field); rows.push(row); }
+  return rows;
+}
+
+function esc(s) {
+  return String(s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+}
+
+function num(v, digits) {
+  if (v === "" || v === null || v === undefined) return null;
+  var n = parseFloat(v);
+  return isNaN(n) ? null : n.toFixed(digits);
+}
+
+function fmtTime(iso) {
+  var d = new Date(iso);
+  if (isNaN(d)) return iso;
+  var local = d.toLocaleString(undefined, {
+    weekday: "short", month: "short", day: "numeric",
+    hour: "numeric", minute: "2-digit"
+  });
+  var utc = d.toISOString().replace("T", " ").slice(0, 16) + " UTC";
+  return local + "  (" + utc + ")";
+}
+
+function compass(deg) {
+  if (deg === null || deg === undefined || deg === "") return "";
+  var dirs = ["N","NNE","NE","ENE","E","ESE","SE","SSE","S","SSW","SW","WSW","W","WNW","NW","NNW"];
+  return " " + dirs[Math.round(parseFloat(deg) / 22.5) % 16];
+}
+
+function triadStatus(rows) {
+  var live = rows.filter(function (r) { return r.stale !== "True"; });
+  if (live.length === 0) return "STALE";
+  var sev = live.map(function (r) { return r.severity; });
+  if (sev.indexOf("CRITICAL") !== -1) return "CRITICAL";
+  if (sev.indexOf("WARNING") !== -1) return "WARNING";
+  if (sev.indexOf("ELEVATED") !== -1) return "ELEVATED";
+  return "NOMINAL";
+}
+
+function render(latestRun, allRuns, rows) {
+  var status = triadStatus(rows);
+  var nStale = rows.filter(function (r) { return r.stale === "True"; }).length;
+  var app = document.getElementById("app");
+
+  var runDate = latestRun.slice(0, 10);
+  var runClock = latestRun.slice(11, 19).replace(/:/g, "") + "Z";
+  var cardPath = "cards/" + runDate + "/" + runClock + ".png";
+
+  var html = "";
+  html += '<section class="status st-' + status + '">';
+  html += '<div class="word">' + esc(status) + '</div>';
+  html += '<div class="meaning">' + esc(TRIAD[status]) + '</div>';
+  html += '<div class="asof">Read as of the last bot run: <b>' + esc(fmtTime(latestRun)) + '</b></div>';
+  html += '<div class="counts">' + rows.length + ' stations &middot; ' +
+    (rows.length - nStale) + ' live, ' + nStale + ' stale &middot; archive holds ' +
+    allRuns + ' runs</div>';
+  html += '</section>';
+
+  html += '<figure class="card" id="cardfig">';
+  html += '<img id="cardimg" src="' + esc(cardPath) + '" alt="Latest triad dashboard card, run ' + esc(latestRun) + '">';
+  html += '<figcaption>Latest dashboard card, from the same run. If a run archived no card, this space says so instead of showing an old one.</figcaption>';
+  html += '</figure>';
+
+  html += '<h2>Stations — latest run</h2>';
+  html += '<div class="tablewrap"><table><thead><tr>' +
+    '<th>Station</th><th>Pressure</th><th>Temp</th><th>Dewpoint</th><th>Humidity</th>' +
+    '<th>Wind</th><th>V_sys</th><th>R_Z0</th><th>Severity</th><th>State</th><th>Obs age</th>' +
+    '</tr></thead><tbody>';
+
+  var ordered = STATIONS.map(function (s) { return s[0]; });
+  rows.sort(function (a, b) { return ordered.indexOf(a.station_id) - ordered.indexOf(b.station_id); });
+
+  rows.forEach(function (r) {
+    var stale = r.stale === "True";
+    var hole = '<span class="hole">&mdash;</span>';
+    function cell(v, digits, suffix) {
+      var n = num(v, digits);
+      return n === null ? hole : esc(n + (suffix || ""));
+    }
+    var wind = "";
+    var ws = num(r.wind_speed_ms, 1);
+    if (ws === null) { wind = hole; }
+    else {
+      var mph = (parseFloat(r.wind_speed_ms) * 2.23694).toFixed(0);
+      wind = esc(ws + " m/s (" + mph + " mph)" + compass(r.wind_dir_deg));
+    }
+    html += '<tr' + (stale ? ' class="stale"' : '') + '>';
+    html += '<td class="station"><b>' + esc(CITY[r.station_id] || r.station_id) + '</b> ' +
+      esc(r.station_id) + (stale ? ' <span class="badge STALE">STALE</span>' : '') + '</td>';
+    html += '<td>' + cell(r.pressure_hpa, 2, " hPa") + '</td>';
+    html += '<td>' + cell(r.temperature_f, 1, " °F") + '</td>';
+    html += '<td>' + (r.dewpoint_c === "" ? hole : esc((parseFloat(r.dewpoint_c) * 9 / 5 + 32).toFixed(1) + " °F")) + '</td>';
+    html += '<td>' + cell(r.relative_humidity_pct, 1, "%") + '</td>';
+    html += '<td>' + wind + '</td>';
+    html += '<td>' + cell(r.v_sys, 4) + '</td>';
+    html += '<td>' + cell(r.ratio_z0, 2) + '</td>';
+    html += '<td><span class="badge ' + esc(r.severity) + '">' + esc(r.severity) + '</span></td>';
+    html += '<td>' + esc(r.state_code || "") + '</td>';
+    html += '<td>' + cell(r.obs_age_min, 0, " min") + '</td>';
+    html += '</tr>';
+  });
+  html += '</tbody></table></div>';
+  html += '<p class="note">Stale stations are shown as holes — blank where no fresh reading exists, never filled in. ' +
+    'A blank cell on a live station means the station&rsquo;s own report carried no value for that field.</p>';
+
+  app.innerHTML = html;
+
+  var img = document.getElementById("cardimg");
+  img.onerror = function () {
+    var fig = document.getElementById("cardfig");
+    fig.innerHTML = '<p class="note">No dashboard card was archived for this run (' +
+      esc(cardPath) + ' not found). The table above is the read.</p>';
+  };
+}
+
+fetch("data/station_reads.csv", { cache: "no-store" })
+  .then(function (resp) {
+    if (!resp.ok) throw new Error("archive returned " + resp.status);
+    return resp.text();
+  })
+  .then(function (text) {
+    var parsed = parseCSV(text);
+    if (parsed.length < 2) throw new Error("archive is empty");
+    var header = parsed[0];
+    var data = parsed.slice(1).map(function (r) {
+      var o = {};
+      header.forEach(function (h, i) { o[h] = r[i] !== undefined ? r[i] : ""; });
+      return o;
+    });
+    var runs = {};
+    data.forEach(function (r) { runs[r.run_ts_utc] = true; });
+    var runList = Object.keys(runs).sort();
+    var latest = runList[runList.length - 1];
+    var latestRows = data.filter(function (r) { return r.run_ts_utc === latest; });
+    render(latest, runList.length, latestRows);
+  })
+  .catch(function (err) {
+    document.getElementById("app").innerHTML =
+      '<div class="error"><b>The archive could not be read.</b><br>' +
+      'This page expects <code>data/station_reads.csv</code> beside it in the repository. ' +
+      esc(err.message) + '</div>';
+  });
+</script>
+</body>
+</html>
