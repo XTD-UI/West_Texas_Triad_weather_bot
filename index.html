@@ -151,7 +151,7 @@
     <h3>How this page works</h3>
     <p>Every time this page opens, it reads the newest files the WeatherBot already publishes — the station archive and the latest dashboard card. The page holds no data of its own. A thousand viewers cost the same as ten, because GitHub does the serving. While the page stays open, it re-reads the live files every five minutes and updates in place.</p>
     <p>Freshness is the bot&rsquo;s cadence, not this page&rsquo;s: the read above is stamped with its run time, plainly. The page reads the repo&rsquo;s live files, so a bot run lands here without anyone re-publishing the page. Stale stations are shown as holes — blank where no fresh reading exists — never filled in. The map colors each station by its pressure deviation from the triad median, the bot&rsquo;s own field; a grey marker is a stale station, drawn but not voting.</p>
-    <p>Data: live from the repo &mdash; <code>raw.githubusercontent.com/XTD-UI/West_Texas_Triad_weather_bot/main/data/station_reads.csv</code> &middot; Card: same repo, <code>cards/YYYY-MM-DD/HHMMSSZ.png</code> &middot; Map: OpenStreetMap / CARTO tiles. Built for the Uniserve readout, rung one. $0.</p>
+    <p>Data: live from the repo &mdash; <code>raw.githubusercontent.com/XTD-UI/West_Texas_Triad_weather_bot/main/data/station_reads.csv</code> &middot; Card: same repo, <code>cards/YYYY-MM-DD/HHMMSSZ.png</code> &middot; Map: Esri dark-gray canvas tiles, OpenStreetMap data. Built for the Uniserve readout, rung one. $0.</p>
   </footer>
 </div>
 
@@ -353,9 +353,12 @@ function initMap(rows) {
   }
   if (mapObj) { mapObj.remove(); mapObj = null; }
   mapObj = L.map("map", { scrollWheelZoom: false });
-  L.tileLayer("https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png", {
-    attribution: "&copy; OpenStreetMap contributors &copy; CARTO",
-    maxZoom: 12
+  L.tileLayer("https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Dark_Gray_Base/MapServer/tile/{z}/{y}/{x}", {
+    attribution: "Esri, HERE, Garmin, &copy; OpenStreetMap contributors, and the GIS user community",
+    maxZoom: 16
+  }).addTo(mapObj);
+  L.tileLayer("https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Dark_Gray_Reference/MapServer/tile/{z}/{y}/{x}", {
+    maxZoom: 16
   }).addTo(mapObj);
   var bounds = [];
   rows.forEach(function (r) {
