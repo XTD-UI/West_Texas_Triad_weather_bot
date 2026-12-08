@@ -11,12 +11,14 @@
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="Uniserve">
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
 <style>
   :root {
     --bg: #0f141a; --panel: #182028; --panel2: #1f2933;
     --ink: #e8eef2; --muted: #9fb0bd; --line: #2c3a46;
     --red: #ff5a5a; --amber: #ffc93c; --orange: #ff9f43;
     --green: #5fd68a; --grey: #8a9aa8; --blue: #6cb8ff;
+    --cyan: #39d5e8;
   }
   * { box-sizing: border-box; }
   body {
@@ -28,15 +30,19 @@
   header { margin-bottom: 16px; }
   header h1 { margin: 0 0 2px; font-size: 26px; letter-spacing: .2px; }
   header .sub { color: var(--muted); font-size: 14px; }
+  @keyframes fadeUp { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
+  .fadein { animation: fadeUp .45s ease both; }
   .status {
+    position: relative; overflow: hidden;
     border: 1px solid var(--line); border-left-width: 6px;
     background: var(--panel); border-radius: 10px;
-    padding: 16px 18px; margin: 16px 0;
+    padding: 16px 18px 20px; margin: 16px 0;
   }
   .status .word { font-size: 30px; font-weight: 800; letter-spacing: .5px; line-height: 1.1; }
   .status .meaning { color: var(--muted); margin-top: 4px; font-size: 15px; }
   .status .asof { margin-top: 10px; font-size: 14px; }
   .status .asof b { font-weight: 700; }
+  .status .ago { color: var(--cyan); font-weight: 600; }
   .status.st-CRITICAL { border-left-color: var(--red); }
   .status.st-CRITICAL .word { color: var(--red); }
   .status.st-WARNING { border-left-color: var(--amber); }
@@ -47,7 +53,29 @@
   .status.st-NOMINAL .word { color: var(--green); }
   .status.st-STALE { border-left-color: var(--grey); }
   .status.st-STALE .word { color: var(--grey); }
+  /* The frontal-boundary sweep: a bright front line travelling the panel's
+     foot, echoing the icon. Only runs while the triad is disturbed. */
+  .sweep {
+    position: absolute; left: 0; right: 0; bottom: 0; height: 4px;
+    background: linear-gradient(90deg, transparent 0%, var(--cyan) 45%, #ffffff 50%, var(--cyan) 55%, transparent 100%);
+    background-size: 220% 100%; background-position: 120% 0;
+    opacity: 0;
+  }
+  .status.st-CRITICAL .sweep, .status.st-WARNING .sweep, .status.st-ELEVATED .sweep {
+    opacity: .9; animation: sweepMove 3.2s linear infinite;
+  }
+  @keyframes sweepMove { from { background-position: 120% 0; } to { background-position: -120% 0; } }
+  @keyframes breathe { 0%, 100% { opacity: 1; } 50% { opacity: .55; } }
+  .status.st-CRITICAL .word { animation: breathe 2.6s ease-in-out infinite; }
   .counts { color: var(--muted); font-size: 13px; margin-top: 8px; }
+  .changed {
+    border: 1px solid var(--line); background: var(--panel2);
+    border-radius: 10px; padding: 10px 14px; margin: 12px 0 4px;
+    font-size: 14px;
+  }
+  .changed b { color: var(--cyan); font-weight: 700; letter-spacing: .3px; font-size: 12px; text-transform: uppercase; }
+  .changed ul { margin: 6px 0 2px; padding-left: 18px; }
+  .changed li { margin: 2px 0; }
   figure.card { margin: 16px 0; }
   figure.card img {
     width: 100%; height: auto; display: block;
@@ -55,6 +83,22 @@
   }
   figure.card figcaption { color: var(--muted); font-size: 13px; margin-top: 6px; }
   h2 { font-size: 18px; margin: 24px 0 8px; }
+  #map {
+    height: 360px; border: 1px solid var(--line); border-radius: 10px;
+    background: var(--panel); z-index: 0;
+  }
+  .maplegend { color: var(--muted); font-size: 13px; margin-top: 6px; }
+  .maplegend .dot {
+    display: inline-block; width: 10px; height: 10px; border-radius: 50%;
+    margin: 0 4px 0 10px; vertical-align: -1px;
+  }
+  .chartbox {
+    border: 1px solid var(--line); border-radius: 10px;
+    background: var(--panel); padding: 12px 14px 6px;
+  }
+  .chartbox .ctitle { font-size: 13px; color: var(--muted); margin: 4px 0 2px; }
+  .chartbox .ctitle b { color: var(--ink); }
+  .chartbox svg { width: 100%; height: auto; display: block; }
   .tablewrap { overflow-x: auto; border: 1px solid var(--line); border-radius: 10px; }
   table { width: 100%; border-collapse: collapse; background: var(--panel); font-size: 14px; }
   th, td { padding: 9px 10px; text-align: left; border-bottom: 1px solid var(--line); white-space: nowrap; }
@@ -73,6 +117,9 @@
   .badge.NOMINAL { background: rgba(95,214,138,.14); color: var(--green); }
   .badge.LOW { background: rgba(108,184,255,.14); color: var(--blue); }
   .badge.STALE { background: rgba(138,154,168,.16); color: var(--grey); }
+  .trend-up { color: var(--red); font-weight: 600; }
+  .trend-dn { color: var(--blue); font-weight: 600; }
+  .trend-flat { color: var(--muted); }
   .note { color: var(--muted); font-size: 13px; margin-top: 10px; }
   footer {
     margin-top: 32px; padding-top: 16px; border-top: 1px solid var(--line);
@@ -86,6 +133,9 @@
     border-radius: 10px; padding: 16px 18px; margin: 16px 0;
   }
   .loading { color: var(--muted); padding: 24px 0; }
+  .leaflet-popup-content-wrapper { background: var(--panel2); color: var(--ink); border-radius: 8px; }
+  .leaflet-popup-tip { background: var(--panel2); }
+  .leaflet-popup-content { font-size: 13px; line-height: 1.5; }
 </style>
 </head>
 <body>
@@ -99,28 +149,35 @@
 
   <footer>
     <h3>How this page works</h3>
-    <p>Every time this page opens, it reads the newest files the WeatherBot already publishes — the station archive and the latest dashboard card. The page holds no data of its own. A thousand viewers cost the same as ten, because GitHub does the serving.</p>
-    <p>Freshness is the bot&rsquo;s cadence, not this page&rsquo;s: the read above is stamped with its run time, plainly. The page now reads the repo&rsquo;s live files, so a bot run lands here without anyone re-publishing the page. Stale stations are shown as holes — blank where no fresh reading exists — never filled in.</p>
-    <p>Data: live from the repo &mdash; <code>raw.githubusercontent.com/XTD-UI/West_Texas_Triad_weather_bot/main/data/station_reads.csv</code> &middot; Card: same repo, <code>cards/YYYY-MM-DD/HHMMSSZ.png</code> &middot; No Pages rebuild needed: the next bot run shows up on its own. Built for the Uniserve readout, rung one. $0.</p>
+    <p>Every time this page opens, it reads the newest files the WeatherBot already publishes — the station archive and the latest dashboard card. The page holds no data of its own. A thousand viewers cost the same as ten, because GitHub does the serving. While the page stays open, it re-reads the live files every five minutes and updates in place.</p>
+    <p>Freshness is the bot&rsquo;s cadence, not this page&rsquo;s: the read above is stamped with its run time, plainly. The page reads the repo&rsquo;s live files, so a bot run lands here without anyone re-publishing the page. Stale stations are shown as holes — blank where no fresh reading exists — never filled in. The map colors each station by its pressure deviation from the triad median, the bot&rsquo;s own field; a grey marker is a stale station, drawn but not voting.</p>
+    <p>Data: live from the repo &mdash; <code>raw.githubusercontent.com/XTD-UI/West_Texas_Triad_weather_bot/main/data/station_reads.csv</code> &middot; Card: same repo, <code>cards/YYYY-MM-DD/HHMMSSZ.png</code> &middot; Map: OpenStreetMap / CARTO tiles. Built for the Uniserve readout, rung one. $0.</p>
   </footer>
 </div>
 
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
 <script>
 "use strict";
 
-/* Station order and cities, as the bot defines them. */
+/* Station order, cities, and coordinates, as the bot defines them. */
 var STATIONS = [
-  ["KROW", "Roswell"], ["KCVS", "Clovis"], ["KCNM", "Carlsbad"],
-  ["KHOB", "Hobbs"],   ["KINK", "Wink"],   ["KPVW", "Plainview"],
-  ["KLBB", "Lubbock"], ["KLUV", "Lamesa"], ["KSNK", "Snyder"],
-  ["KMAF", "Midland"]
+  ["KROW", "Roswell",   33.3016, -104.5306],
+  ["KCVS", "Clovis",    34.3828, -103.3206],
+  ["KCNM", "Carlsbad",  32.3375, -104.2633],
+  ["KHOB", "Hobbs",     32.6875, -103.2170],
+  ["KINK", "Wink",      31.7797, -103.2016],
+  ["KPVW", "Plainview", 34.1681, -101.7817],
+  ["KLBB", "Lubbock",   33.6636, -101.8225],
+  ["KLUV", "Lamesa",    32.6753, -101.9594],
+  ["KSNK", "Snyder",    32.6934, -100.9503],
+  ["KMAF", "Midland",   31.9425, -102.2019]
 ];
 /* Live data: read straight from the repo, not from the Pages build snapshot.
    Bot commits do not trigger a Pages rebuild, so the relative copy went stale
    between visits. raw.githubusercontent.com serves the current file instead. */
 var LIVE_BASE = "https://raw.githubusercontent.com/XTD-UI/West_Texas_Triad_weather_bot/main/";
-var CITY = {};
-STATIONS.forEach(function (s) { CITY[s[0]] = s[1]; });
+var CITY = {}, COORD = {};
+STATIONS.forEach(function (s) { CITY[s[0]] = s[1]; COORD[s[0]] = [s[2], s[3]]; });
 
 /* The bot's own triad rule: stale stations don't vote. */
 var TRIAD = {
@@ -130,6 +187,9 @@ var TRIAD = {
   "NOMINAL":  "Regional Isobaric Equilibrium",
   "STALE":    "All Station Feeds Stale — No Live Vote"
 };
+
+var latestRunTs = null;   /* ms epoch of the newest run, for the ago ticker */
+var mapObj = null;        /* Leaflet instance, rebuilt on each render */
 
 function parseCSV(text) {
   var rows = [], row = [], field = "", inQuotes = false;
@@ -163,6 +223,12 @@ function num(v, digits) {
   return isNaN(n) ? null : n.toFixed(digits);
 }
 
+function rawNum(v) {
+  if (v === "" || v === null || v === undefined) return null;
+  var n = parseFloat(v);
+  return isNaN(n) ? null : n;
+}
+
 function fmtTime(iso) {
   var d = new Date(iso);
   if (isNaN(d)) return iso;
@@ -172,6 +238,15 @@ function fmtTime(iso) {
   });
   var utc = d.toISOString().replace("T", " ").slice(0, 16) + " UTC";
   return local + "  (" + utc + ")";
+}
+
+function agoText(ts) {
+  var mins = Math.max(0, Math.round((Date.now() - ts) / 60000));
+  if (mins < 1) return "just now";
+  if (mins < 60) return mins + " min ago";
+  var h = Math.floor(mins / 60), m = mins % 60;
+  if (h < 24) return h + " h " + (m ? m + " min " : "") + "ago";
+  return Math.floor(h / 24) + " d ago";
 }
 
 function compass(deg) {
@@ -190,38 +265,223 @@ function triadStatus(rows) {
   return "NOMINAL";
 }
 
-function render(latestRun, allRuns, rows) {
+function median(vals) {
+  if (!vals.length) return null;
+  var s = vals.slice().sort(function (a, b) { return a - b; });
+  var mid = Math.floor(s.length / 2);
+  return s.length % 2 ? s[mid] : (s[mid - 1] + s[mid]) / 2;
+}
+
+/* Small inline-SVG sparkline of a value series (nulls skipped). */
+function sparkline(vals, color) {
+  var pts = vals.filter(function (v) { return v !== null; });
+  if (pts.length < 2) return '<span class="hole">&mdash;</span>';
+  var w = 84, h = 22, pad = 2;
+  var min = Math.min.apply(null, pts), max = Math.max.apply(null, pts);
+  if (max - min < 1e-9) { max = min + 1; }
+  var step = (w - 2 * pad) / (pts.length - 1);
+  var coords = pts.map(function (v, i) {
+    var x = pad + i * step;
+    var y = h - pad - ((v - min) / (max - min)) * (h - 2 * pad);
+    return x.toFixed(1) + "," + y.toFixed(1);
+  }).join(" ");
+  return '<svg width="' + w + '" height="' + h + '" aria-hidden="true">' +
+    '<polyline points="' + coords + '" fill="none" stroke="' + color +
+    '" stroke-width="1.6" stroke-linejoin="round" stroke-linecap="round"/></svg>';
+}
+
+/* One archive-wide trace: per-run median line with the station spread band. */
+function traceSVG(runs, rowsByRun, field, unit, color) {
+  var W = 920, H = 150, padL = 46, padR = 10, padT = 8, padB = 20;
+  var series = runs.map(function (ts) {
+    var vals = rowsByRun[ts]
+      .filter(function (r) { return r.stale !== "True"; })
+      .map(function (r) { return rawNum(r[field]); })
+      .filter(function (v) { return v !== null; });
+    if (!vals.length) return null;
+    return {
+      med: median(vals),
+      lo: Math.min.apply(null, vals),
+      hi: Math.max.apply(null, vals)
+    };
+  });
+  var present = series.filter(function (s) { return s !== null; });
+  if (present.length < 2) return "";
+  var lo = Math.min.apply(null, present.map(function (s) { return s.lo; }));
+  var hi = Math.max.apply(null, present.map(function (s) { return s.hi; }));
+  if (hi - lo < 1e-9) { hi = lo + 1; }
+  var iw = W - padL - padR, ih = H - padT - padB;
+  function X(i) { return padL + (i / (series.length - 1)) * iw; }
+  function Y(v) { return padT + (1 - (v - lo) / (hi - lo)) * ih; }
+  var bandTop = [], bandBot = [], line = [];
+  series.forEach(function (s, i) {
+    if (!s) return;
+    bandTop.push(X(i).toFixed(1) + "," + Y(s.hi).toFixed(1));
+    bandBot.unshift(X(i).toFixed(1) + "," + Y(s.lo).toFixed(1));
+    line.push(X(i).toFixed(1) + "," + Y(s.med).toFixed(1));
+  });
+  var first = runs[0].slice(0, 10), last = runs[runs.length - 1].slice(0, 10);
+  var svg = '<svg viewBox="0 0 ' + W + ' ' + H + '" role="img" aria-label="Archive trace">';
+  svg += '<polygon points="' + bandTop.concat(bandBot).join(" ") + '" fill="' + color + '" opacity="0.13"/>';
+  svg += '<polyline points="' + line.join(" ") + '" fill="none" stroke="' + color + '" stroke-width="2" stroke-linejoin="round"/>';
+  [hi, lo].forEach(function (v) {
+    svg += '<text x="' + (padL - 6) + '" y="' + (Y(v) + 4) + '" fill="#9fb0bd" font-size="11" text-anchor="end">' +
+      esc(v.toFixed(field === "pressure_hpa" ? 0 : 0)) + '</text>';
+    svg += '<line x1="' + padL + '" x2="' + (W - padR) + '" y1="' + Y(v) + '" y2="' + Y(v) +
+      '" stroke="#2c3a46" stroke-width="1" stroke-dasharray="3 4"/>';
+  });
+  svg += '<text x="' + padL + '" y="' + (H - 4) + '" fill="#9fb0bd" font-size="11">' + esc(first) + '</text>';
+  svg += '<text x="' + (W - padR) + '" y="' + (H - 4) + '" fill="#9fb0bd" font-size="11" text-anchor="end">' + esc(last) + '</text>';
+  svg += '</svg>';
+  return svg;
+}
+
+function devColor(dev, stale) {
+  if (stale || dev === null) return "#8a9aa8";
+  if (dev >= 0.75) return "#ff5a5a";
+  if (dev >= 0.35) return "#ff9f43";
+  if (dev <= -0.75) return "#3b82f6";
+  if (dev <= -0.35) return "#6cb8ff";
+  return "#5fd68a";
+}
+
+function initMap(rows) {
+  var el = document.getElementById("map");
+  if (!el || typeof L === "undefined") {
+    if (el) el.innerHTML = '<p class="note" style="padding:12px">The map library could not be loaded — the table below carries the same read.</p>';
+    return;
+  }
+  if (mapObj) { mapObj.remove(); mapObj = null; }
+  mapObj = L.map("map", { scrollWheelZoom: false });
+  L.tileLayer("https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png", {
+    attribution: "&copy; OpenStreetMap contributors &copy; CARTO",
+    maxZoom: 12
+  }).addTo(mapObj);
+  var bounds = [];
+  rows.forEach(function (r) {
+    var c = COORD[r.station_id];
+    if (!c) return;
+    var stale = r.stale === "True";
+    var dev = rawNum(r.field_dev_hpa);
+    var color = devColor(dev, stale);
+    var radius = 8 + Math.min(9, Math.abs(dev || 0) * 6);
+    var p = rawNum(r.pressure_hpa), t = rawNum(r.temperature_f);
+    var pop = "<b>" + esc(CITY[r.station_id] || r.station_id) + " " + esc(r.station_id) + "</b><br>" +
+      "Pressure: " + (p === null ? "—" : p.toFixed(2) + " hPa") + "<br>" +
+      "Deviation from triad median: " + (dev === null ? "—" : (dev >= 0 ? "+" : "") + dev.toFixed(2) + " hPa") + "<br>" +
+      "Temp: " + (t === null ? "—" : t.toFixed(1) + " °F") + "<br>" +
+      "Severity: " + esc(r.severity || "—") + (stale ? "<br><b>STALE — not voting</b>" : "");
+    L.circleMarker(c, {
+      radius: radius, color: color, weight: 2,
+      fillColor: color, fillOpacity: stale ? 0.25 : 0.65
+    }).addTo(mapObj).bindPopup(pop);
+    bounds.push(c);
+  });
+  if (bounds.length) mapObj.fitBounds(bounds, { padding: [28, 28] });
+}
+
+function changedItems(rowsByRun, runList) {
+  var items = [];
+  if (runList.length < 2) return items;
+  var latest = runList[runList.length - 1], prev = runList[runList.length - 2];
+  var cur = {}, old = {};
+  rowsByRun[latest].forEach(function (r) { cur[r.station_id] = r; });
+  rowsByRun[prev].forEach(function (r) { old[r.station_id] = r; });
+
+  var sNow = triadStatus(rowsByRun[latest]), sPrev = triadStatus(rowsByRun[prev]);
+  if (sNow !== sPrev) items.push("Triad state moved " + sPrev + " &rarr; <b>" + sNow + "</b> since the previous run.");
+
+  var mover = null;
+  Object.keys(cur).forEach(function (id) {
+    if (!old[id]) return;
+    var a = rawNum(cur[id].pressure_hpa), b = rawNum(old[id].pressure_hpa);
+    if (a === null || b === null) return;
+    var d = a - b;
+    if (!mover || Math.abs(d) > Math.abs(mover.d)) mover = { id: id, d: d };
+    var wasStale = old[id].stale === "True", isStale = cur[id].stale === "True";
+    if (isStale && !wasStale) items.push(esc(CITY[id] || id) + " went stale.");
+    if (!isStale && wasStale) items.push(esc(CITY[id] || id) + " is live again.");
+  });
+  if (mover && Math.abs(mover.d) >= 0.05) {
+    items.unshift("Biggest pressure mover: <b>" + esc(CITY[mover.id] || mover.id) + "</b> " +
+      (mover.d >= 0 ? "rose " : "fell ") + Math.abs(mover.d).toFixed(2) + " hPa since the previous run.");
+  }
+  return items;
+}
+
+function render(latestRun, runList, rowsByRun) {
+  var rows = rowsByRun[latestRun];
   var status = triadStatus(rows);
   var nStale = rows.filter(function (r) { return r.stale === "True"; }).length;
   var app = document.getElementById("app");
+  latestRunTs = new Date(latestRun).getTime();
 
   var runDate = latestRun.slice(0, 10);
   var runClock = latestRun.slice(11, 19).replace(/:/g, "") + "Z";
   var cardPath = LIVE_BASE + "cards/" + runDate + "/" + runClock + ".png";
 
   var html = "";
-  html += '<section class="status st-' + status + '">';
+  html += '<section class="status st-' + status + ' fadein">';
   html += '<div class="word">' + esc(status) + '</div>';
   html += '<div class="meaning">' + esc(TRIAD[status]) + '</div>';
-  html += '<div class="asof">Read as of the last bot run: <b>' + esc(fmtTime(latestRun)) + '</b></div>';
+  html += '<div class="asof">Read as of the last bot run: <b>' + esc(fmtTime(latestRun)) + '</b>' +
+    ' &middot; <span class="ago" id="ago"></span></div>';
   html += '<div class="counts">' + rows.length + ' stations &middot; ' +
     (rows.length - nStale) + ' live, ' + nStale + ' stale &middot; archive holds ' +
-    allRuns + ' runs</div>';
+    runList.length + ' runs</div>';
+  html += '<div class="sweep"></div>';
   html += '</section>';
 
-  html += '<figure class="card" id="cardfig">';
+  var changed = changedItems(rowsByRun, runList);
+  if (changed.length) {
+    html += '<div class="changed fadein"><b>What changed</b><ul>' +
+      changed.map(function (c) { return "<li>" + c + "</li>"; }).join("") + '</ul></div>';
+  }
+
+  html += '<figure class="card fadein" id="cardfig">';
   html += '<img id="cardimg" src="' + esc(cardPath) + '" alt="Latest triad dashboard card, run ' + esc(latestRun) + '">';
   html += '<figcaption>Latest dashboard card, from the same run. If a run archived no card, this space says so instead of showing an old one.</figcaption>';
   html += '</figure>';
 
+  html += '<h2>Station map — pressure deviation from the triad median</h2>';
+  html += '<div id="map" class="fadein"></div>';
+  html += '<p class="maplegend">Marker color is the bot&rsquo;s own deviation field:' +
+    '<span class="dot" style="background:#ff5a5a"></span>well above median' +
+    '<span class="dot" style="background:#ff9f43"></span>above' +
+    '<span class="dot" style="background:#5fd68a"></span>near' +
+    '<span class="dot" style="background:#6cb8ff"></span>below' +
+    '<span class="dot" style="background:#3b82f6"></span>well below' +
+    '<span class="dot" style="background:#8a9aa8"></span>stale. Bigger marker, bigger deviation. Tap a marker for the station&rsquo;s read.</p>';
+
+  html += '<h2>The archive so far — triad median with station spread</h2>';
+  html += '<div class="chartbox fadein">';
+  html += '<p class="ctitle"><b>Pressure (hPa)</b> — median of live stations, band shows the full station spread, one point per bot run</p>';
+  html += traceSVG(runList, rowsByRun, "pressure_hpa", "hPa", "#39d5e8");
+  html += '<p class="ctitle"><b>Temperature (&deg;F)</b> — same construction</p>';
+  html += traceSVG(runList, rowsByRun, "temperature_f", "F", "#ffc93c");
+  html += '</div>';
+
   html += '<h2>Stations — latest run</h2>';
   html += '<div class="tablewrap"><table><thead><tr>' +
-    '<th>Station</th><th>Pressure</th><th>Temp</th><th>Dewpoint</th><th>Humidity</th>' +
+    '<th>Station</th><th>Pressure</th><th>&Delta;P</th><th>Trend</th><th>Temp</th><th>Dewpoint</th><th>Humidity</th>' +
     '<th>Wind</th><th>V_sys</th><th>R_Z0</th><th>Severity</th><th>State</th><th>Obs age</th>' +
     '</tr></thead><tbody>';
 
   var ordered = STATIONS.map(function (s) { return s[0]; });
   rows.sort(function (a, b) { return ordered.indexOf(a.station_id) - ordered.indexOf(b.station_id); });
+
+  /* Per-station pressure history across the archive, for sparklines. */
+  var history = {};
+  runList.forEach(function (ts) {
+    rowsByRun[ts].forEach(function (r) {
+      if (!history[r.station_id]) history[r.station_id] = [];
+      history[r.station_id].push(rawNum(r.pressure_hpa));
+    });
+  });
+  var prevRows = {};
+  if (runList.length > 1) {
+    rowsByRun[runList[runList.length - 2]].forEach(function (r) { prevRows[r.station_id] = r; });
+  }
 
   rows.forEach(function (r) {
     var stale = r.stale === "True";
@@ -237,10 +497,27 @@ function render(latestRun, allRuns, rows) {
       var mph = (parseFloat(r.wind_speed_ms) * 2.23694).toFixed(0);
       wind = esc(ws + " m/s (" + mph + " mph)" + compass(r.wind_dir_deg));
     }
+    var dp = hole, trend = hole;
+    var prev = prevRows[r.station_id];
+    var pNow = rawNum(r.pressure_hpa);
+    if (prev && pNow !== null && rawNum(prev.pressure_hpa) !== null) {
+      var d = pNow - rawNum(prev.pressure_hpa);
+      dp = esc((d >= 0 ? "+" : "") + d.toFixed(2));
+      if (d >= 0.05) trend = '<span class="trend-up">&#9650; rising</span>';
+      else if (d <= -0.05) trend = '<span class="trend-dn">&#9660; falling</span>';
+      else trend = '<span class="trend-flat">&rarr; steady</span>';
+    }
+    var hist = history[r.station_id] || [];
+    var net = (hist.length > 1 && hist[0] !== null && hist[hist.length - 1] !== null)
+      ? hist[hist.length - 1] - hist[0] : 0;
+    var spark = sparkline(hist, stale ? "#8a9aa8" : (net >= 0 ? "#ff9f43" : "#6cb8ff"));
+
     html += '<tr' + (stale ? ' class="stale"' : '') + '>';
     html += '<td class="station"><b>' + esc(CITY[r.station_id] || r.station_id) + '</b> ' +
       esc(r.station_id) + (stale ? ' <span class="badge STALE">STALE</span>' : '') + '</td>';
     html += '<td>' + cell(r.pressure_hpa, 2, " hPa") + '</td>';
+    html += '<td>' + dp + '</td>';
+    html += '<td>' + spark + '<br>' + trend + '</td>';
     html += '<td>' + cell(r.temperature_f, 1, " °F") + '</td>';
     html += '<td>' + (r.dewpoint_c === "" ? hole : esc((parseFloat(r.dewpoint_c) * 9 / 5 + 32).toFixed(1) + " °F")) + '</td>';
     html += '<td>' + cell(r.relative_humidity_pct, 1, "%") + '</td>';
@@ -254,9 +531,13 @@ function render(latestRun, allRuns, rows) {
   });
   html += '</tbody></table></div>';
   html += '<p class="note">Stale stations are shown as holes — blank where no fresh reading exists, never filled in. ' +
-    'A blank cell on a live station means the station&rsquo;s own report carried no value for that field.</p>';
+    'A blank cell on a live station means the station&rsquo;s own report carried no value for that field. ' +
+    'The trend line under each station is its pressure across every run in the archive.</p>';
 
   app.innerHTML = html;
+
+  var agoEl = document.getElementById("ago");
+  if (agoEl && latestRunTs) agoEl.textContent = agoText(latestRunTs);
 
   var img = document.getElementById("cardimg");
   img.onerror = function () {
@@ -264,42 +545,57 @@ function render(latestRun, allRuns, rows) {
     fig.innerHTML = '<p class="note">No dashboard card was archived for this run (' +
       esc(cardPath) + ' not found). The table above is the read.</p>';
   };
+
+  initMap(rows);
 }
 
-fetch(LIVE_BASE + "data/station_reads.csv?fresh=" + Date.now(), { cache: "no-store" })
-  .then(function (resp) {
-    if (!resp.ok) throw new Error("live archive returned " + resp.status);
-    return resp.text();
-  })
-  .catch(function () {
-    /* Fallback: the copy published with the page, if the live address is unreachable. */
-    return fetch("data/station_reads.csv", { cache: "no-store" }).then(function (resp) {
-      if (!resp.ok) throw new Error("archive returned " + resp.status);
+function loadData() {
+  return fetch(LIVE_BASE + "data/station_reads.csv?fresh=" + Date.now(), { cache: "no-store" })
+    .then(function (resp) {
+      if (!resp.ok) throw new Error("live archive returned " + resp.status);
       return resp.text();
+    })
+    .catch(function () {
+      /* Fallback: the copy published with the page, if the live address is unreachable. */
+      return fetch("data/station_reads.csv", { cache: "no-store" }).then(function (resp) {
+        if (!resp.ok) throw new Error("archive returned " + resp.status);
+        return resp.text();
+      });
+    })
+    .then(function (text) {
+      var parsed = parseCSV(text);
+      if (parsed.length < 2) throw new Error("archive is empty");
+      var header = parsed[0];
+      var data = parsed.slice(1).map(function (r) {
+        var o = {};
+        header.forEach(function (h, i) { o[h] = r[i] !== undefined ? r[i] : ""; });
+        return o;
+      });
+      var rowsByRun = {};
+      data.forEach(function (r) {
+        if (!rowsByRun[r.run_ts_utc]) rowsByRun[r.run_ts_utc] = [];
+        rowsByRun[r.run_ts_utc].push(r);
+      });
+      var runList = Object.keys(rowsByRun).sort();
+      render(runList[runList.length - 1], runList, rowsByRun);
     });
-  })
-  .then(function (text) {
-    var parsed = parseCSV(text);
-    if (parsed.length < 2) throw new Error("archive is empty");
-    var header = parsed[0];
-    var data = parsed.slice(1).map(function (r) {
-      var o = {};
-      header.forEach(function (h, i) { o[h] = r[i] !== undefined ? r[i] : ""; });
-      return o;
-    });
-    var runs = {};
-    data.forEach(function (r) { runs[r.run_ts_utc] = true; });
-    var runList = Object.keys(runs).sort();
-    var latest = runList[runList.length - 1];
-    var latestRows = data.filter(function (r) { return r.run_ts_utc === latest; });
-    render(latest, runList.length, latestRows);
-  })
-  .catch(function (err) {
-    document.getElementById("app").innerHTML =
-      '<div class="error"><b>The archive could not be read.</b><br>' +
-      'This page reads the live archive at <code>raw.githubusercontent.com/XTD-UI/West_Texas_Triad_weather_bot/main/data/station_reads.csv</code> (falling back to the copy beside it). ' +
-      esc(err.message) + '</div>';
-  });
+}
+
+loadData().catch(function (err) {
+  document.getElementById("app").innerHTML =
+    '<div class="error"><b>The archive could not be read.</b><br>' +
+    'This page reads the live archive at <code>raw.githubusercontent.com/XTD-UI/West_Texas_Triad_weather_bot/main/data/station_reads.csv</code> (falling back to the copy beside it). ' +
+    esc(err.message) + '</div>';
+});
+
+/* Keep the freshness ticker honest while the page sits open. */
+setInterval(function () {
+  var el = document.getElementById("ago");
+  if (el && latestRunTs) el.textContent = agoText(latestRunTs);
+}, 30000);
+
+/* Re-read the live files every five minutes; a new bot run lands on its own. */
+setInterval(function () { loadData().catch(function () {}); }, 300000);
 </script>
 </body>
 </html>
