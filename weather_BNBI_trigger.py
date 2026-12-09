@@ -40,14 +40,22 @@ STALE_OBS_MINUTES = 45  # observation older than this flags the station STALE
 STATION_META = {
     "KROW": {"lon": -104.51, "lat": 33.31, "city": "Roswell",   "dx": -0.48, "dy":  0.00},
     "KCVS": {"lon": -103.32, "lat": 34.38, "city": "Clovis",    "dx":  0.00, "dy":  0.30},
+    "KPPA": {"lon": -101.00, "lat": 35.61, "city": "Pampa",     "dx":  0.00, "dy":  0.30},
+    "KAMA": {"lon": -101.72, "lat": 35.22, "city": "Amarillo",  "dx": -0.48, "dy":  0.00},
     "KCNM": {"lon": -104.26, "lat": 32.34, "city": "Carlsbad",  "dx":  0.00, "dy": -0.36},
     "KHOB": {"lon": -103.22, "lat": 32.68, "city": "Hobbs",     "dx":  0.00, "dy": -0.42},
     "KINK": {"lon": -103.20, "lat": 31.78, "city": "Wink",      "dx":  0.00, "dy": -0.34},
     "KPVW": {"lon": -101.72, "lat": 34.17, "city": "Plainview", "dx":  0.00, "dy":  0.30},
+    "KCDS": {"lon": -100.28, "lat": 34.43, "city": "Childress", "dx":  0.44, "dy":  0.00},
     "KLBB": {"lon": -101.82, "lat": 33.67, "city": "Lubbock",   "dx":  0.00, "dy":  0.32},
     "KLUV": {"lon": -101.92, "lat": 32.76, "city": "Lamesa",    "dx": -0.44, "dy":  0.00},
     "KSNK": {"lon": -100.95, "lat": 32.69, "city": "Snyder",    "dx":  0.44, "dy":  0.00},
+    "KBPG": {"lon": -101.52, "lat": 32.20, "city": "Big Spring", "dx":  0.00, "dy": -0.34},
+    "KDYS": {"lon": -99.86,  "lat": 32.42, "city": "Abilene",   "dx":  0.44, "dy":  0.00},
+    "KSJT": {"lon": -100.49, "lat": 31.35, "city": "San Angelo", "dx":  0.00, "dy": -0.36},
     "KMAF": {"lon": -102.21, "lat": 31.95, "city": "Midland",   "dx":  0.00, "dy": -0.34},
+    "KPEQ": {"lon": -103.51, "lat": 31.38, "city": "Pecos",     "dx": -0.44, "dy":  0.00},
+    "KFST": {"lon": -102.92, "lat": 30.91, "city": "Fort Stockton", "dx":  0.00, "dy": -0.36},
 }
 MESH_EDGES = [
     ("KROW", "KCVS"), ("KROW", "KHOB"), ("KROW", "KCNM"),
@@ -56,10 +64,17 @@ MESH_EDGES = [
     ("KINK", "KMAF"), ("KPVW", "KLBB"),
     ("KLBB", "KLUV"), ("KLBB", "KSNK"),
     ("KLUV", "KMAF"), ("KLUV", "KSNK"),
+    ("KPPA", "KAMA"), ("KPPA", "KCDS"), ("KAMA", "KPVW"),
+    ("KCDS", "KPVW"), ("KDYS", "KSNK"), ("KDYS", "KBPG"),
+    ("KDYS", "KSJT"), ("KBPG", "KLUV"), ("KBPG", "KMAF"),
+    ("KSJT", "KBPG"), ("KPEQ", "KINK"), ("KPEQ", "KFST"),
+    ("KPEQ", "KMAF"), ("KFST", "KMAF"),
 ]
-MESH_DEFAULT_STATIONS = "KROW,KCVS,KCNM,KHOB,KINK,KPVW,KLBB,KLUV,KSNK,KMAF"
+MESH_DEFAULT_STATIONS = "KROW,KCVS,KCNM,KHOB,KINK,KPVW,KLBB,KLUV,KSNK,KMAF,KAMA,KPPA,KCDS,KDYS,KBPG,KSJT,KPEQ,KFST"
 MESH_PALETTE = ["#00e676", "#ba68c8", "#ffb74d", "#4fc3f7", "#f06292",
-                "#aed581", "#ff8a65", "#7986cb", "#4db6ac", "#e57373"]
+                "#aed581", "#ff8a65", "#7986cb", "#4db6ac", "#e57373",
+                "#ffd54f", "#81d4fa", "#f48fb1", "#a1887f", "#90a4ae",
+                "#dce775", "#ffcc80", "#b39ddb"]
 
 
 class WeatherBNBITrigger:
@@ -346,7 +361,7 @@ class WeatherBNBITrigger:
                 age_str = f" | {age:.0f}m"
             else:
                 age_str = ""
-            # single-line per station: 10-station mesh must stay under Discord's 2000-char limit
+            # single-line per station: 18-station mesh must stay under Discord's 2000-char limit
             lines.append(
                 f"[{st_id}] {code} | P:{m['p_current']:.1f} V:{m['v_sys']:+.3f} "
                 f"M:{m['m_sys']:.2f} R:{m['ratio_z0']:.1f}x{gust_str}{age_str}"
@@ -928,7 +943,7 @@ def render_field_dashboard(field, station_ids, output_filename="field_dashboard.
               label="Below the triad median"),
         Line2D([0], [0], color="white", lw=1.7, ls="--",
                label="Indicative boundary — where readings flip from above "
-                     "to below the triad median (coarse: 10 stations)"),
+                     "to below the triad median (coarse: 18 stations)"),
         Line2D([0], [0], color="white", lw=0, marker="o", markersize=9,
                markerfacecolor="none", markeredgewidth=1.6,
                label="Hollow = station has no current reading"),
@@ -997,7 +1012,7 @@ def render_field_dashboard(field, station_ids, output_filename="field_dashboard.
              "(inverse-distance weighting, smoothed) across the mesh,",
              color="#78909c", fontsize=8.2, ha="center")
     fig.text(0.5, 0.007,
-             "blanked far from any station — indicative only; with 10 stations the true "
+             "blanked far from any station — indicative only; with 18 stations the true "
              "frontal position can sit well away from this line.",
              color="#78909c", fontsize=8.2, ha="center")
 
@@ -1059,8 +1074,8 @@ def render_triad_dashboard(station_data, triad_result, output_filename="triad_da
                               edgecolor='#37474f', alpha=0.85))
 
     ax_map.set_title("SPATIAL MESH ATMOSPHERIC TENSOR", color='#64b5f6', fontsize=11, weight='bold', pad=10)
-    ax_map.set_xlim(-105.4, -100.1)
-    ax_map.set_ylim(31.2, 35.0)
+    ax_map.set_xlim(-105.5, -99.2)
+    ax_map.set_ylim(30.4, 36.2)
     ax_map.set_xlabel("Longitude (°W)", color='#90a4ae', fontsize=9)
     ax_map.set_ylabel("Latitude (°N)", color='#90a4ae', fontsize=9)
     ax_map.tick_params(colors='#90a4ae')
