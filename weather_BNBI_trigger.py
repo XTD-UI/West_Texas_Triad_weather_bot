@@ -48,6 +48,7 @@ STATION_META = {
     "KPVW": {"lon": -101.72, "lat": 34.17, "city": "Plainview", "dx":  0.00, "dy":  0.30},
     "KCDS": {"lon": -100.28, "lat": 34.43, "city": "Childress", "dx":  0.44, "dy":  0.00},
     "KLBB": {"lon": -101.82, "lat": 33.67, "city": "Lubbock",   "dx":  0.00, "dy":  0.32},
+    "KLLN": {"lon": -102.37, "lat": 33.55, "city": "Levelland", "dx":  0.00, "dy": -0.36},
     "KLUV": {"lon": -101.92, "lat": 32.76, "city": "Lamesa",    "dx": -0.44, "dy":  0.00},
     "KSNK": {"lon": -100.95, "lat": 32.69, "city": "Snyder",    "dx":  0.44, "dy":  0.00},
     "KBPG": {"lon": -101.52, "lat": 32.20, "city": "Big Spring", "dx":  0.00, "dy": -0.34},
@@ -63,6 +64,7 @@ MESH_EDGES = [
     ("KHOB", "KINK"), ("KHOB", "KLBB"),
     ("KINK", "KMAF"), ("KPVW", "KLBB"),
     ("KLBB", "KLUV"), ("KLBB", "KSNK"),
+    ("KLLN", "KLBB"), ("KLLN", "KPVW"), ("KLLN", "KLUV"),
     ("KLUV", "KMAF"), ("KLUV", "KSNK"),
     ("KPPA", "KAMA"), ("KPPA", "KCDS"), ("KAMA", "KPVW"),
     ("KCDS", "KPVW"), ("KDYS", "KSNK"), ("KDYS", "KBPG"),
@@ -70,11 +72,11 @@ MESH_EDGES = [
     ("KSJT", "KBPG"), ("KPEQ", "KINK"), ("KPEQ", "KFST"),
     ("KPEQ", "KMAF"), ("KFST", "KMAF"),
 ]
-MESH_DEFAULT_STATIONS = "KROW,KCVS,KCNM,KHOB,KINK,KPVW,KLBB,KLUV,KSNK,KMAF,KAMA,KPPA,KCDS,KDYS,KBPG,KSJT,KPEQ,KFST"
+MESH_DEFAULT_STATIONS = "KROW,KCVS,KCNM,KHOB,KINK,KPVW,KLBB,KLLN,KLUV,KSNK,KMAF,KAMA,KPPA,KCDS,KDYS,KBPG,KSJT,KPEQ,KFST"
 MESH_PALETTE = ["#00e676", "#ba68c8", "#ffb74d", "#4fc3f7", "#f06292",
                 "#aed581", "#ff8a65", "#7986cb", "#4db6ac", "#e57373",
                 "#ffd54f", "#81d4fa", "#f48fb1", "#a1887f", "#90a4ae",
-                "#dce775", "#ffcc80", "#b39ddb"]
+                "#dce775", "#ffcc80", "#b39ddb", "#64ffda"]
 
 
 class WeatherBNBITrigger:
@@ -361,16 +363,19 @@ class WeatherBNBITrigger:
                 age_str = f" | {age:.0f}m"
             else:
                 age_str = ""
-            # single-line per station: 18-station mesh must stay under Discord's 2000-char limit
+            # single-line per station: 19-station mesh must stay under Discord's 2000-char limit
             lines.append(
                 f"[{st_id}] {code} | P:{m['p_current']:.1f} V:{m['v_sys']:+.3f} "
                 f"M:{m['m_sys']:.2f} R:{m['ratio_z0']:.1f}x{gust_str}{age_str}"
             )
         stale_ids = [s for s, i in triad_result["stations"].items() if i.get("stale")]
         if stale_ids:
+            # Count only, never the ID list: stale stations are already marked
+            # STALE on their own lines above, and the ID list is what pushed
+            # 19-station cards over Discord's 2000-char limit (Tod, 2026-12-09).
             lines.append(
-                f"Feed Health       : STALE — {', '.join(stale_ids)} obs older than "
-                f"{STALE_OBS_MINUTES}m; alerts on stale stations are not live"
+                f"Feed Health       : {len(stale_ids)} STALE (>{STALE_OBS_MINUTES}m, "
+                f"marked above; not voting)"
             )
 
         lines.append(
@@ -943,7 +948,7 @@ def render_field_dashboard(field, station_ids, output_filename="field_dashboard.
               label="Below the triad median"),
         Line2D([0], [0], color="white", lw=1.7, ls="--",
                label="Indicative boundary — where readings flip from above "
-                     "to below the triad median (coarse: 18 stations)"),
+                     "to below the triad median (coarse: 19 stations)"),
         Line2D([0], [0], color="white", lw=0, marker="o", markersize=9,
                markerfacecolor="none", markeredgewidth=1.6,
                label="Hollow = station has no current reading"),
@@ -1012,7 +1017,7 @@ def render_field_dashboard(field, station_ids, output_filename="field_dashboard.
              "(inverse-distance weighting, smoothed) across the mesh,",
              color="#78909c", fontsize=8.2, ha="center")
     fig.text(0.5, 0.007,
-             "blanked far from any station — indicative only; with 18 stations the true "
+             "blanked far from any station — indicative only; with 19 stations the true "
              "frontal position can sit well away from this line.",
              color="#78909c", fontsize=8.2, ha="center")
 
