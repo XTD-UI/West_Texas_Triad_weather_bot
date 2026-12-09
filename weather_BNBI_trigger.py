@@ -374,8 +374,8 @@ class WeatherBNBITrigger:
             # STALE on their own lines above, and the ID list is what pushed
             # 19-station cards over Discord's 2000-char limit (Tod, 2026-12-09).
             lines.append(
-                f"Feed Health       : {len(stale_ids)} STALE (>{STALE_OBS_MINUTES}m, "
-                f"marked above; not voting)"
+                f"Feed Health       : {len(stale_ids)} stations STALE "
+                f"(>{STALE_OBS_MINUTES}m; not voting)"
             )
 
         lines.append(
