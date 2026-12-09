@@ -257,14 +257,22 @@
 var STATIONS = [
   ["KROW", "Roswell",   33.3016, -104.5306],
   ["KCVS", "Clovis",    34.3828, -103.3206],
+  ["KPPA", "Pampa",     35.61278, -100.99611],
+  ["KAMA", "Amarillo",  35.22, -101.71722],
   ["KCNM", "Carlsbad",  32.3375, -104.2633],
   ["KHOB", "Hobbs",     32.6875, -103.2170],
   ["KINK", "Wink",      31.7797, -103.2016],
   ["KPVW", "Plainview", 34.1681, -101.7817],
+  ["KCDS", "Childress", 34.4275, -100.28333],
   ["KLBB", "Lubbock",   33.6636, -101.8225],
   ["KLUV", "Lamesa",    32.6753, -101.9594],
   ["KSNK", "Snyder",    32.6934, -100.9503],
-  ["KMAF", "Midland",   31.9425, -102.2019]
+  ["KBPG", "Big Spring", 32.2, -101.51667],
+  ["KDYS", "Abilene",   32.42, -99.85694],
+  ["KSJT", "San Angelo", 31.35139, -100.49389],
+  ["KMAF", "Midland",   31.9425, -102.2019],
+  ["KPEQ", "Pecos",     31.38222, -103.51056],
+  ["KFST", "Fort Stockton", 30.91194, -102.91667]
 ];
 /* Live data: read straight from the repo, not from the Pages build snapshot.
    Bot commits do not trigger a Pages rebuild, so the relative copy went stale
@@ -500,6 +508,26 @@ function computeBaselines(rowsByRun, runList) {
   return base;
 }
 
+/* Baseline-building gate (station expansion Move 1, 2026-12-09): a
+ * station's archive median is not a baseline until the station has
+ * enough archived runs behind it. Below BASE_MIN_RUNS the page shows
+ * "baseline building" wherever an own-baseline deviation would be
+ * quoted, and the station stays out of the tier-2 fill machinery that
+ * consumes baselines — a median over a handful of runs is not a
+ * baseline, and the page will not call it one. */
+var BASE_MIN_RUNS = 10;
+var RUN_COUNTS = {};
+function stationRunCounts(rowsByRun, runList) {
+  var counts = {};
+  runList.forEach(function (ts) {
+    var seen = {};
+    rowsByRun[ts].forEach(function (r) { seen[r.station_id] = true; });
+    Object.keys(seen).forEach(function (id) { counts[id] = (counts[id] || 0) + 1; });
+  });
+  return counts;
+}
+function baselineReady(id) { return (RUN_COUNTS[id] || 0) >= BASE_MIN_RUNS; }
+
 /* The field's current drift: median deviation from own baselines across the
    stations reporting that field in this run. Live stations are the pool when
    any live station reports the field; if none does (a feed-wide gap in that
@@ -511,6 +539,7 @@ function fieldDrift(rows, baselines, field) {
     var devs = [];
     rows.forEach(function (r) {
       if (onlyLive && r.stale === "True") return;
+      if (!baselineReady(r.station_id)) return;
       var v = rawNum(r[field]);
       var b = baselines[r.station_id] ? baselines[r.station_id][field] : null;
       if (v !== null && b !== null && b !== undefined) devs.push(v - b);
@@ -570,7 +599,7 @@ function computeFills(rows, baselines) {
       /* Tier 2 — own baseline shifted by the field's current drift. */
       var base = baselines[r.station_id] ? baselines[r.station_id][f] : null;
       var drift = fieldDrift(rows, baselines, f);
-      if (base !== null && base !== undefined && drift !== null) {
+      if (base !== null && base !== undefined && drift !== null && baselineReady(r.station_id)) {
         setFill(r.station_id, f, { value: base + drift, tier: 2, source: "baseline+field" });
       }
     });
@@ -778,9 +807,11 @@ function drawMarkers(rows) {
     var p = rawNum(r.pressure_hpa), t = rawNum(r.temperature_f);
     var base = CTX && CTX.baselines ? CTX.baselines[r.station_id] : null;
     var ownLine = "";
-    if (base && p !== null && base.pressure_hpa !== null) {
+    if (base && p !== null && base.pressure_hpa !== null && baselineReady(r.station_id)) {
       var od = p - base.pressure_hpa;
       ownLine = "<br>Vs its own baseline: " + (od >= 0 ? "+" : "−") + Math.abs(od).toFixed(2) + " hPa";
+    } else if (!baselineReady(r.station_id)) {
+      ownLine = "<br>Own baseline: still building (" + (RUN_COUNTS[r.station_id] || 0) + " of " + BASE_MIN_RUNS + " runs)";
     }
     var pop = "<b>" + esc(CITY[r.station_id] || r.station_id) + " " + esc(r.station_id) + "</b><br>" +
       "Pressure: " + (p === null ? "—" : p.toFixed(2) + " hPa") + "<br>" +
@@ -891,7 +922,12 @@ function showStationDetail(id) {
      value never narrates. */
   var story = "";
   var pNow = rawNum(row.pressure_hpa), tNow = rawNum(row.temperature_f);
-  if (stale) {
+  if (!baselineReady(id)) {
+    story = (CITY[id] || id) + " is new to the network — it has " + (RUN_COUNTS[id] || 0) + " of the " + BASE_MIN_RUNS +
+      " archived runs this page requires before it will quote a reading against a station&rsquo;s own baseline, so its baseline is still building. " +
+      "Its readings are shown in full; the page just won&rsquo;t pretend a handful of runs is a normal for it yet." +
+      (stale ? " It is also stale this run, so it is drawn but not voting." : "");
+  } else if (stale) {
     story = (CITY[id] || id) + " is stale this run — its feed is " +
       (rawNum(row.obs_age_min) !== null ? Math.round(rawNum(row.obs_age_min)) + " min old" : "behind") +
       ", so it is drawn but not voting. Its own archive baseline is " +
@@ -1001,6 +1037,7 @@ function render(latestRun, runList, rowsByRun) {
   /* Page accent follows the state severity (requirement H). */
   document.documentElement.style.setProperty("--accent", STATE_COLORS[status] || "#39d5e8");
 
+  RUN_COUNTS = stationRunCounts(rowsByRun, runList);
   var baselines = computeBaselines(rowsByRun, runList);
   var fills = computeFills(rows, baselines);
   CTX = { runList: runList, rowsByRun: rowsByRun, baselines: baselines, fills: fills, latestRun: latestRun };
@@ -1159,6 +1196,7 @@ function render(latestRun, runList, rowsByRun) {
       ownParts.push('<span>T ' + (odt >= 0 ? "+" : "−") + Math.abs(odt).toFixed(1) + '&deg;</span>');
     }
     if (ownParts.length) ownHtml = '<span class="owndelta">' + ownParts.join("<br>") + '</span>';
+    if (!baselineReady(r.station_id)) ownHtml = '<span class="note">baseline building</span>';
 
     var hist = history[r.station_id] || [];
     var fV = null, lV = null;
@@ -1188,7 +1226,7 @@ function render(latestRun, runList, rowsByRun) {
   html += '<p class="note"><b>Own baseline</b> = the median of that station&rsquo;s readings across all ' + runList.length +
     ' runs in this archive; &ldquo;Vs own baseline&rdquo; is the current real reading minus that median. Baselines, deviations, the state and the ribbon are computed from real observations only. ' +
     'A dashed, tagged value is a display fill for a blank field on a live station — never an input to any read. ' +
-    'Stale stations are never filled; their blanks stay holes. Tap any row for the station&rsquo;s card.</p>';
+    'Stale stations are never filled; their blanks stay holes. Stations with fewer than 10 archived runs are marked &ldquo;baseline building&rdquo; and no own-baseline deviation is quoted for them. Tap any row for the station&rsquo;s card.</p>';
 
   /* ---- Station detail (requirement E) ---- */
   html += '<h2>Station detail</h2>';
