@@ -182,6 +182,30 @@
   .owndelta { font-size: 12px; color: var(--muted); line-height: 1.5; }
   .owndelta .dp-up { color: var(--red); font-weight: 600; }
   .owndelta .dp-dn { color: var(--blue); font-weight: 600; }
+  /* Stale-station current estimates: a separate display layer, never an
+     observation and never an input to any read. Cyan/dashed so it cannot
+     be confused with either a real reading or an amber live-station fill. */
+  .estval { border-bottom: 1px dashed var(--cyan); font-style: italic; }
+  .esttag {
+    display: inline-block; font-size: 10px; font-weight: 700; color: var(--cyan);
+    border: 1px solid rgba(57,213,232,.5); border-radius: 4px;
+    padding: 0 4px; margin-left: 5px; white-space: nowrap; vertical-align: 2px;
+  }
+  tr.estrow td {
+    color: var(--muted); background: rgba(57,213,232,.05);
+    white-space: normal; font-size: 13px;
+  }
+  tr.estrow b { color: var(--cyan); }
+  .detail .estblock {
+    margin-top: 12px; padding: 10px 12px;
+    border: 1px dashed rgba(57,213,232,.55); border-radius: 8px;
+    background: rgba(57,213,232,.06);
+  }
+  .detail .estblock h4 {
+    margin: 0 0 4px; font-size: 12px; font-weight: 800;
+    letter-spacing: .5px; text-transform: uppercase; color: var(--cyan);
+  }
+  .detail .estnote { color: var(--muted); font-size: 13px; margin: 8px 0 0; }
   .badge {
     display: inline-block; padding: 2px 8px; border-radius: 999px;
     font-size: 12px; font-weight: 700; letter-spacing: .3px;
@@ -244,7 +268,7 @@
     <h3>How this page works</h3>
     <p>Every time this page opens, it reads the newest files the WeatherBot already publishes — the station archive and the latest dashboard card. The page holds no data of its own. A thousand viewers cost the same as ten, because GitHub does the serving. While the page stays open, it re-reads the live files every five minutes and updates in place.</p>
     <p>Freshness is the bot&rsquo;s cadence, not this page&rsquo;s: the read above is stamped with its run time, plainly. The page reads the repo&rsquo;s live files, so a bot run lands here without anyone re-publishing the page.</p>
-    <p><b>The read itself is never filled.</b> The triad state, the deviations, the traces, the state ribbon and every baseline are computed from real observations only. Where a <i>live</i> station&rsquo;s own report leaves a field blank, the table and station card may show a clearly tagged <i>display fill</i> — taken from the nearest live station, or estimated from the station&rsquo;s own baseline adjusted by the field&rsquo;s current drift — so the page stays readable. Fills are labeled on sight, are never used in any computation, and stale stations are never filled: their blanks stay holes, because their whole row is an old observation.</p>
+    <p><b>The read itself is never filled.</b> The triad state, the deviations, the traces, the state ribbon and every baseline are computed from real observations only. Where a <i>live</i> station&rsquo;s own report leaves a field blank, the table and station card may show a clearly tagged <i>display fill</i> — taken from the nearest live station, or estimated from the station&rsquo;s own baseline adjusted by the field&rsquo;s current drift — so the page stays readable. A stale station is never filled <i>as an observation</i>: its last report stays on the page labeled with its age, it does not vote, and its blanks stay holes. Separately, the page may show a cyan-tagged <i>current estimate</i> for a stale station — built from that station&rsquo;s own baseline and the live field around it, or from the nearest live station — so a reader can see what conditions at that spot plausibly are now. An estimate is labeled on sight, is never an observation, and is never used in any computation.</p>
     <p>Data: live from the repo &mdash; <code>raw.githubusercontent.com/XTD-UI/West_Texas_Triad_weather_bot/main/data/station_reads.csv</code> &middot; Card: same repo, <code>cards/YYYY-MM-DD/HHMMSSZ.png</code> &middot; Official alerts: National Weather Service, <code>api.weather.gov</code> &middot; Map: Esri dark-gray canvas tiles, OpenStreetMap data. Built for the Uniserve readout, rung one. $0.</p>
   </footer>
 </div>
@@ -299,7 +323,7 @@ var latestRunTs = null;   /* ms epoch of the newest run, for the ago ticker */
 var mapObj = null;        /* Leaflet instance, rebuilt on each render */
 var markerLayer = null;   /* Leaflet layer group holding the station markers */
 var mapLayer = "pressure"; /* which deviation colors the markers: pressure | temperature */
-var CTX = null;           /* last render context: {runList, rowsByRun, baselines, fills, latestRun} */
+var CTX = null;           /* last render context: {runList, rowsByRun, baselines, fills, staleEstimates, latestRun} */
 
 function parseCSV(text) {
   var rows = [], row = [], field = "", inQuotes = false;
@@ -569,7 +593,8 @@ function distKm(a, b) {
  * Tier 2: the station's own baseline + the network's current median
  *         deviation for that field ("baseline+field").
  * Fills are never read by triadStatus, baselines, traces, the ribbon,
- * deviation math, or the map. Stale stations are never filled.
+ * deviation math, or the map. Stale stations are never filled here —
+ * their separate current-estimate layer is computed below.
  * ------------------------------------------------------------------ */
 var FILL_FIELDS = ["pressure_hpa", "temperature_f", "dewpoint_c", "relative_humidity_pct", "wind_speed_ms"];
 
@@ -580,7 +605,7 @@ function computeFills(rows, baselines) {
     fills[id][field] = fill;
   }
   rows.forEach(function (r) {
-    if (r.stale === "True") return; /* stale rows stay holes, by protocol */
+    if (r.stale === "True") return; /* no live-station fill for a stale row; estimates are a separate layer below */
     FILL_FIELDS.forEach(function (f) {
       if (rawNum(r[f]) !== null) return;
       /* Tier 1 — nearest live station actually reporting this field. */
@@ -624,6 +649,86 @@ function countFills(fills) {
   var n = 0;
   Object.keys(fills).forEach(function (id) { n += Object.keys(fills[id]).length; });
   return n;
+}
+
+/* ------------------------------------------------------------------ *
+ * Stale-station current estimates — a SEPARATE layer from the fills
+ * above (Tod's ruling, 2026-12-09). A stale station's own report is
+ * never filled and never overwritten: it stays on the page labeled
+ * with its age and it does not vote. What this layer adds, for display
+ * only, is an estimate of what conditions at that spot plausibly are
+ * NOW, computed at render from data already on the page:
+ *   primary:  the station's own baseline + the field's current drift
+ *             for that field, where drift is the median of
+ *             (current − own baseline) over LIVE stations with ready
+ *             baselines, and at least 3 live stations contribute;
+ *   fallback: the nearest live station's actual current value.
+ * Wind direction has no baseline drift; nearest live only.
+ * Estimates are read by NOTHING except the two display helpers below:
+ * not triadStatus, not baselines, not traces, not the ribbon or
+ * occupancy, not what-changed, not the map.
+ * ------------------------------------------------------------------ */
+function staleFieldDrift(rows, baselines, field) {
+  var devs = [];
+  rows.forEach(function (r) {
+    if (r.stale === "True") return;
+    if (!baselineReady(r.station_id)) return;
+    var v = rawNum(r[field]);
+    var b = baselines[r.station_id] ? baselines[r.station_id][field] : null;
+    if (v !== null && b !== null && b !== undefined) devs.push(v - b);
+  });
+  return { drift: devs.length ? median(devs) : null, n: devs.length };
+}
+
+function nearestLiveValue(rows, targetRow, field) {
+  var best = null, bestD = 1e9;
+  rows.forEach(function (o) {
+    if (o.station_id === targetRow.station_id || o.stale === "True") return;
+    var v = rawNum(o[field]);
+    if (v === null) return;
+    var d = distKm(COORD[targetRow.station_id], COORD[o.station_id]);
+    if (d < bestD) { bestD = d; best = { id: o.station_id, value: v }; }
+  });
+  return best;
+}
+
+function computeStaleEstimates(rows, baselines) {
+  var estimates = {};
+  rows.forEach(function (r) {
+    if (r.stale !== "True") return;
+    var est = {};
+    FILL_FIELDS.forEach(function (f) {
+      var base = baselines[r.station_id] ? baselines[r.station_id][f] : null;
+      var d = staleFieldDrift(rows, baselines, f);
+      if (baselineReady(r.station_id) && base !== null && base !== undefined && d.n >= 3 && d.drift !== null) {
+        est[f] = { value: base + d.drift, method: "baseline+field" };
+        return;
+      }
+      var near = nearestLiveValue(rows, r, f);
+      if (near) est[f] = { value: near.value, method: "nearest", source: CITY[near.id] || near.id };
+    });
+    var nearDir = nearestLiveValue(rows, r, "wind_dir_deg");
+    if (nearDir) est.wind_dir_deg = { value: nearDir.value, method: "nearest", source: CITY[nearDir.id] || nearDir.id };
+    if (Object.keys(est).length) estimates[r.station_id] = est;
+  });
+  return estimates;
+}
+
+function countStaleEstimateStations(estimates) {
+  return Object.keys(estimates || {}).length;
+}
+
+function staleEstTag(est) {
+  if (!est) return "";
+  var label = est.method === "baseline+field" ? "est. now · baseline+field" : "est. now · nearest live";
+  var title = est.method === "baseline+field"
+    ? "Current estimate only — not an observation, never used in any read. This stale station's own archive baseline, shifted by the live field's current drift."
+    : "Current estimate only — not an observation, never used in any read. Actual current value reported by " + (est.source || "the nearest live station") + ", the nearest live station.";
+  return ' <span class="esttag" title="' + esc(title) + '">' + label + '</span>';
+}
+
+function staleEstWrap(text, est) {
+  return est ? '<span class="estval">' + text + '</span>' : text;
 }
 
 /* The value to DISPLAY for a field: the real reading if present, else the
@@ -948,6 +1053,39 @@ function showStationDetail(id) {
     story = (CITY[id] || id) + " reported no live pressure reading this run, so there is no baseline story to tell yet — the hole is shown, not papered over.";
   }
 
+  /* Current-estimate block — stale stations only. The actual readings
+     above stay exactly as reported; this is a separate, tagged layer. */
+  var estHtml = "";
+  if (stale && CTX.staleEstimates && CTX.staleEstimates[id]) {
+    var est = CTX.staleEstimates[id];
+    function edv(field, digits, suffix, convert) {
+      var e = est[field];
+      if (!e) return '<span class="hole">&mdash;</span>';
+      var v = convert ? convert(e.value) : e.value;
+      return staleEstWrap(esc(v.toFixed(digits) + (suffix || "")), e) + staleEstTag(e);
+    }
+    var eWind = '<span class="hole">&mdash;</span>';
+    if (est.wind_speed_ms || est.wind_dir_deg) {
+      var eSpd = est.wind_speed_ms, eDir = est.wind_dir_deg;
+      var eTxt = "";
+      if (eSpd) eTxt = eSpd.value.toFixed(1) + " m/s (" + (eSpd.value * 2.23694).toFixed(0) + " mph)";
+      if (eDir) eTxt += (eTxt ? " " : "direction only ") + compass(eDir.value);
+      eWind = staleEstWrap(esc(eTxt), eSpd || eDir) + staleEstTag(eSpd || eDir);
+    }
+    var ageTxt = rawNum(row.obs_age_min) !== null ? Math.round(rawNum(row.obs_age_min)) + " min old" : "of unknown age";
+    estHtml =
+      '<div class="estblock"><h4>Current estimate</h4>' +
+      '<div class="dvals">' +
+      '<span><b>Pressure</b>' + edv("pressure_hpa", 2, " hPa") + '</span>' +
+      '<span><b>Temp</b>' + edv("temperature_f", 1, " °F") + '</span>' +
+      '<span><b>Dewpoint</b>' + edv("dewpoint_c", 1, " °F", function (c) { return c * 9 / 5 + 32; }) + '</span>' +
+      '<span><b>Humidity</b>' + edv("relative_humidity_pct", 1, "%") + '</span>' +
+      '<span><b>Wind</b>' + eWind + '</span>' +
+      '</div>' +
+      '<p class="estnote">Feed stale — last observation ' + esc(ageTxt) +
+      '. This estimate is generated from the station&rsquo;s own baseline and the live field around it; it is not an observation and does not vote.</p></div>';
+  }
+
   var age = rawNum(row.obs_age_min);
   box.innerHTML =
     '<h3>' + esc(CITY[id] || id) + ' <span style="color:var(--muted)">' + esc(id) + '</span> ' +
@@ -966,7 +1104,7 @@ function showStationDetail(id) {
     '<span><b>Wind</b>' + windHtml + '</span>' +
     '<span><b>V_sys</b>' + (num(row.v_sys, 4) === null ? '<span class="hole">&mdash;</span>' : esc(num(row.v_sys, 4))) + '</span>' +
     '<span><b>R_Z0</b>' + (num(row.ratio_z0, 2) === null ? '<span class="hole">&mdash;</span>' : esc(num(row.ratio_z0, 2))) + '</span>' +
-    '</div>';
+    '</div>' + estHtml;
   box.scrollIntoView({ behavior: "smooth", block: "nearest" });
 }
 
@@ -1040,7 +1178,8 @@ function render(latestRun, runList, rowsByRun) {
   RUN_COUNTS = stationRunCounts(rowsByRun, runList);
   var baselines = computeBaselines(rowsByRun, runList);
   var fills = computeFills(rows, baselines);
-  CTX = { runList: runList, rowsByRun: rowsByRun, baselines: baselines, fills: fills, latestRun: latestRun };
+  var staleEstimates = computeStaleEstimates(rows, baselines);
+  CTX = { runList: runList, rowsByRun: rowsByRun, baselines: baselines, fills: fills, staleEstimates: staleEstimates, latestRun: latestRun };
 
   var series = stateSeries(runList, rowsByRun);
   var streak = currentStreak(series);
@@ -1077,6 +1216,8 @@ function render(latestRun, runList, rowsByRun) {
   /* ---- The vote, as a designed element (requirement D) ---- */
   html += '<div class="integrity"><b>' + nLive + ' of ' + rows.length + ' stations reporting</b> &middot; ' +
     countFills(fills) + ' values filled for display' +
+    (countStaleEstimateStations(staleEstimates) ? ' &middot; current estimates shown for ' + countStaleEstimateStations(staleEstimates) +
+      ' stale station' + (countStaleEstimateStations(staleEstimates) === 1 ? '' : 's') : '') +
     (staleNames.length ? ' &middot; stale, not voting: ' + esc(staleNames.join(", ")) : '') +
     ' &middot; archive holds ' + runList.length + ' runs</div>';
   html += '<div class="sweep"></div>';
@@ -1221,12 +1362,42 @@ function render(latestRun, runList, rowsByRun) {
     html += '<td>' + esc(r.state_code || "") + '</td>';
     html += '<td>' + (num(r.obs_age_min, 0) === null ? hole : esc(num(r.obs_age_min, 0) + " min")) + '</td>';
     html += '</tr>';
+    /* Stale-station current estimate: its own separate row, directly
+       under the station's actual (stale) row, so the two can never be
+       mistaken for each other. Display only — nothing reads it back. */
+    if (stale && staleEstimates[r.station_id]) {
+      var est = staleEstimates[r.station_id];
+      function estText(field, digits, suffix, convert) {
+        var e = est[field];
+        if (!e) return null;
+        var v = convert ? convert(e.value) : e.value;
+        return staleEstWrap(esc(v.toFixed(digits) + (suffix || "")), e) + staleEstTag(e);
+      }
+      var estParts = [];
+      var eP = estText("pressure_hpa", 2, " hPa"); if (eP) estParts.push("<b>P</b> " + eP);
+      var eT = estText("temperature_f", 1, " °F"); if (eT) estParts.push("<b>Temp</b> " + eT);
+      var eD = estText("dewpoint_c", 1, " °F", function (c) { return c * 9 / 5 + 32; }); if (eD) estParts.push("<b>Dewpoint</b> " + eD);
+      var eH = estText("relative_humidity_pct", 1, "%"); if (eH) estParts.push("<b>Humidity</b> " + eH);
+      if (est.wind_speed_ms || est.wind_dir_deg) {
+        var eSpd = est.wind_speed_ms, eDir = est.wind_dir_deg;
+        var eWTxt = "";
+        if (eSpd) eWTxt = eSpd.value.toFixed(1) + " m/s (" + (eSpd.value * 2.23694).toFixed(0) + " mph)";
+        if (eDir) eWTxt += (eWTxt ? " " : "direction only ") + compass(eDir.value);
+        estParts.push("<b>Wind</b> " + staleEstWrap(esc(eWTxt), eSpd || eDir) + staleEstTag(eSpd || eDir));
+      }
+      if (estParts.length) {
+        html += '<tr class="estrow" data-station="' + esc(r.station_id) + '"><td colspan="14">' +
+          '<b>Current estimate — not an observation:</b> ' + estParts.join(' &middot; ') + '</td></tr>';
+      }
+    }
   });
   html += '</tbody></table></div>';
   html += '<p class="note"><b>Own baseline</b> = the median of that station&rsquo;s readings across all ' + runList.length +
     ' runs in this archive; &ldquo;Vs own baseline&rdquo; is the current real reading minus that median. Baselines, deviations, the state and the ribbon are computed from real observations only. ' +
-    'A dashed, tagged value is a display fill for a blank field on a live station — never an input to any read. ' +
-    'Stale stations are never filled; their blanks stay holes. Stations with fewer than 10 archived runs are marked &ldquo;baseline building&rdquo; and no own-baseline deviation is quoted for them. Tap any row for the station&rsquo;s card.</p>';
+    'A dashed amber value is a display fill for a blank field on a live station — never an input to any read. ' +
+    'A stale station is never filled as an observation: its row above is its last actual report, labeled with its age, and it does not vote. ' +
+    'A cyan row beneath it, when shown, is a separate current estimate — from its own baseline and the live field, or the nearest live station — and is never an input to any read either. ' +
+    'Stations with fewer than 10 archived runs are marked &ldquo;baseline building&rdquo; and no own-baseline deviation is quoted for them. Tap any row for the station&rsquo;s card.</p>';
 
   /* ---- Station detail (requirement E) ---- */
   html += '<h2>Station detail</h2>';
