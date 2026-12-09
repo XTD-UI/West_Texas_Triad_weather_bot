@@ -19,6 +19,7 @@
     --red: #ff5a5a; --amber: #ffc93c; --orange: #ff9f43;
     --green: #5fd68a; --grey: #8a9aa8; --blue: #6cb8ff;
     --cyan: #39d5e8;
+    --accent: #39d5e8;
   }
   * { box-sizing: border-box; }
   body {
@@ -40,6 +41,8 @@
   }
   .status .word { font-size: 30px; font-weight: 800; letter-spacing: .5px; line-height: 1.1; }
   .status .meaning { color: var(--muted); margin-top: 4px; font-size: 15px; }
+  .status .briefing { margin-top: 10px; font-size: 16px; }
+  .status .heldline { color: var(--muted); font-size: 13px; margin-top: 6px; }
   .status .asof { margin-top: 10px; font-size: 14px; }
   .status .asof b { font-weight: 700; }
   .status .ago { color: var(--cyan); font-weight: 600; }
@@ -67,7 +70,41 @@
   @keyframes sweepMove { from { background-position: 120% 0; } to { background-position: -120% 0; } }
   @keyframes breathe { 0%, 100% { opacity: 1; } 50% { opacity: .55; } }
   .status.st-CRITICAL .word { animation: breathe 2.6s ease-in-out infinite; }
+  /* A state flip on this run gets a short, deliberate pulse — emphasis, not noise. */
+  @keyframes flipPulse { 0%, 100% { transform: none; } 50% { transform: scale(1.045); } }
+  .status.flipped .word { animation: flipPulse 1s ease-in-out 2; transform-origin: left center; }
+  .flipchip {
+    display: inline-block; background: var(--accent); color: #0f141a;
+    font-size: 11px; font-weight: 800; letter-spacing: .4px;
+    padding: 2px 8px; border-radius: 999px; margin-left: 10px; vertical-align: 6px;
+  }
   .counts { color: var(--muted); font-size: 13px; margin-top: 8px; }
+  .integrity {
+    margin-top: 10px; padding-top: 9px; border-top: 1px dashed var(--line);
+    color: var(--muted); font-size: 13px;
+  }
+  .integrity b { color: var(--ink); }
+  /* Official NWS alerts lane — its own authority, its own look. Never blended
+     with the WeatherBot state read. */
+  .alertstrip {
+    border: 1px solid #35507a; border-left: 6px solid var(--blue);
+    background: #131d2b; border-radius: 10px;
+    padding: 12px 16px 14px; margin: 16px 0 0;
+  }
+  .alertstrip .alabel {
+    font-size: 12px; font-weight: 800; letter-spacing: .6px;
+    color: var(--blue); text-transform: uppercase;
+  }
+  .alertstrip .aempty { color: var(--muted); font-size: 14px; margin-top: 5px; }
+  .alertstrip .ahead { font-weight: 700; margin-top: 8px; font-size: 15px; }
+  .alertstrip .ameta { color: var(--muted); font-size: 13px; margin-top: 2px; }
+  .sevchip {
+    display: inline-block; padding: 1px 7px; border-radius: 999px;
+    font-size: 11px; font-weight: 800; letter-spacing: .3px; margin-right: 6px;
+  }
+  .sevchip.Extreme, .sevchip.Severe { background: rgba(255,90,90,.18); color: var(--red); }
+  .sevchip.Moderate { background: rgba(255,201,60,.15); color: var(--amber); }
+  .sevchip.Minor, .sevchip.Unknown { background: rgba(138,154,168,.18); color: var(--grey); }
   .changed {
     border: 1px solid var(--line); background: var(--panel2);
     border-radius: 10px; padding: 10px 14px; margin: 12px 0 4px;
@@ -83,14 +120,40 @@
   }
   figure.card figcaption { color: var(--muted); font-size: 13px; margin-top: 6px; }
   h2 { font-size: 18px; margin: 24px 0 8px; }
+  /* State ribbon: one segment per bot run, colored by that run's triad state. */
+  .ribbon { display: flex; gap: 2px; height: 26px; margin: 10px 0 6px; }
+  .ribbon .seg { flex: 1 1 0; min-width: 3px; border-radius: 3px; }
+  .ribbon .seg.now { outline: 2px solid var(--ink); outline-offset: 1px; }
+  .ribbonwrap {
+    border: 1px solid var(--line); background: var(--panel);
+    border-radius: 10px; padding: 12px 14px 10px;
+  }
+  .occu { color: var(--muted); font-size: 13px; margin: 6px 0 2px; padding-left: 18px; }
+  .occu b { color: var(--ink); }
+  .occu .swatch {
+    display: inline-block; width: 9px; height: 9px; border-radius: 2px;
+    margin-right: 6px; vertical-align: -1px;
+  }
   #map {
     height: 360px; border: 1px solid var(--line); border-radius: 10px;
     background: var(--panel); z-index: 0;
+  }
+  .layertoggle { margin: 4px 0 8px; }
+  .layertoggle button {
+    background: var(--panel2); color: var(--muted); border: 1px solid var(--line);
+    padding: 6px 12px; border-radius: 999px; font-size: 13px; cursor: pointer; margin-right: 6px;
+  }
+  .layertoggle button.on {
+    color: #0f141a; background: var(--accent); border-color: var(--accent); font-weight: 700;
   }
   .maplegend { color: var(--muted); font-size: 13px; margin-top: 6px; }
   .maplegend .dot {
     display: inline-block; width: 10px; height: 10px; border-radius: 50%;
     margin: 0 4px 0 10px; vertical-align: -1px;
+  }
+  .verdict {
+    font-size: 15px; margin: 12px 0 0; padding-left: 10px;
+    border-left: 3px solid var(--accent);
   }
   .chartbox {
     border: 1px solid var(--line); border-radius: 10px;
@@ -106,7 +169,19 @@
   tr:last-child td { border-bottom: none; }
   tr.stale td { color: var(--muted); }
   tr.stale td.station { color: var(--ink); }
+  tbody tr[data-station] { cursor: pointer; }
+  tbody tr[data-station]:hover td { background: rgba(255,255,255,.035); }
   .hole { color: var(--grey); font-style: italic; }
+  /* Display fills (separation protocol): visibly not observations. */
+  .fillval { border-bottom: 1px dashed var(--amber); font-style: italic; }
+  .filltag {
+    display: inline-block; font-size: 10px; font-weight: 700; color: var(--amber);
+    border: 1px solid rgba(255,201,60,.45); border-radius: 4px;
+    padding: 0 4px; margin-left: 5px; white-space: nowrap; vertical-align: 2px;
+  }
+  .owndelta { font-size: 12px; color: var(--muted); line-height: 1.5; }
+  .owndelta .dp-up { color: var(--red); font-weight: 600; }
+  .owndelta .dp-dn { color: var(--blue); font-weight: 600; }
   .badge {
     display: inline-block; padding: 2px 8px; border-radius: 999px;
     font-size: 12px; font-weight: 700; letter-spacing: .3px;
@@ -121,6 +196,16 @@
   .trend-dn { color: var(--blue); font-weight: 600; }
   .trend-flat { color: var(--muted); }
   .note { color: var(--muted); font-size: 13px; margin-top: 10px; }
+  /* Station detail panel (tap a row or a marker). */
+  .detail {
+    border: 1px solid var(--line); border-top: 3px solid var(--accent);
+    background: var(--panel); border-radius: 10px; padding: 14px 16px; margin-top: 12px;
+  }
+  .detail h3 { margin: 0 0 2px; font-size: 17px; }
+  .detail .dsub { color: var(--muted); font-size: 13px; }
+  .detail .story { font-size: 15px; margin: 10px 0 4px; }
+  .detail .dvals { display: flex; flex-wrap: wrap; gap: 6px 20px; font-size: 14px; margin-top: 8px; }
+  .detail .dvals b { color: var(--muted); font-weight: 600; font-size: 12px; text-transform: uppercase; letter-spacing: .4px; margin-right: 5px; }
   footer {
     margin-top: 32px; padding-top: 16px; border-top: 1px solid var(--line);
     color: var(--muted); font-size: 13px;
@@ -136,6 +221,12 @@
   .leaflet-popup-content-wrapper { background: var(--panel2); color: var(--ink); border-radius: 8px; }
   .leaflet-popup-tip { background: var(--panel2); }
   .leaflet-popup-content { font-size: 13px; line-height: 1.5; }
+  @media (max-width: 640px) {
+    .status .word { font-size: 26px; }
+    .status .briefing { font-size: 15px; }
+    table { font-size: 13px; }
+    #map { height: 300px; }
+  }
 </style>
 </head>
 <body>
@@ -145,13 +236,16 @@
     <div class="sub">The WeatherBot read, published — not served. One page, always as fresh as the bot&rsquo;s last run.</div>
   </header>
 
+  <div id="alerts"></div>
+
   <div id="app"><p class="loading">Reading the latest bot run&hellip;</p></div>
 
   <footer>
     <h3>How this page works</h3>
     <p>Every time this page opens, it reads the newest files the WeatherBot already publishes — the station archive and the latest dashboard card. The page holds no data of its own. A thousand viewers cost the same as ten, because GitHub does the serving. While the page stays open, it re-reads the live files every five minutes and updates in place.</p>
-    <p>Freshness is the bot&rsquo;s cadence, not this page&rsquo;s: the read above is stamped with its run time, plainly. The page reads the repo&rsquo;s live files, so a bot run lands here without anyone re-publishing the page. Stale stations are shown as holes — blank where no fresh reading exists — never filled in. The map colors each station by its pressure deviation from the triad median, the bot&rsquo;s own field; a grey marker is a stale station, drawn but not voting.</p>
-    <p>Data: live from the repo &mdash; <code>raw.githubusercontent.com/XTD-UI/West_Texas_Triad_weather_bot/main/data/station_reads.csv</code> &middot; Card: same repo, <code>cards/YYYY-MM-DD/HHMMSSZ.png</code> &middot; Map: Esri dark-gray canvas tiles, OpenStreetMap data. Built for the Uniserve readout, rung one. $0.</p>
+    <p>Freshness is the bot&rsquo;s cadence, not this page&rsquo;s: the read above is stamped with its run time, plainly. The page reads the repo&rsquo;s live files, so a bot run lands here without anyone re-publishing the page.</p>
+    <p><b>The read itself is never filled.</b> The triad state, the deviations, the traces, the state ribbon and every baseline are computed from real observations only. Where a <i>live</i> station&rsquo;s own report leaves a field blank, the table and station card may show a clearly tagged <i>display fill</i> — taken from the nearest live station, or estimated from the station&rsquo;s own baseline adjusted by the field&rsquo;s current drift — so the page stays readable. Fills are labeled on sight, are never used in any computation, and stale stations are never filled: their blanks stay holes, because their whole row is an old observation.</p>
+    <p>Data: live from the repo &mdash; <code>raw.githubusercontent.com/XTD-UI/West_Texas_Triad_weather_bot/main/data/station_reads.csv</code> &middot; Card: same repo, <code>cards/YYYY-MM-DD/HHMMSSZ.png</code> &middot; Official alerts: National Weather Service, <code>api.weather.gov</code> &middot; Map: Esri dark-gray canvas tiles, OpenStreetMap data. Built for the Uniserve readout, rung one. $0.</p>
   </footer>
 </div>
 
@@ -188,8 +282,16 @@ var TRIAD = {
   "STALE":    "All Station Feeds Stale — No Live Vote"
 };
 
+var STATE_COLORS = {
+  "CRITICAL": "#ff5a5a", "WARNING": "#ffc93c", "ELEVATED": "#ff9f43",
+  "NOMINAL": "#5fd68a", "STALE": "#8a9aa8"
+};
+
 var latestRunTs = null;   /* ms epoch of the newest run, for the ago ticker */
 var mapObj = null;        /* Leaflet instance, rebuilt on each render */
+var markerLayer = null;   /* Leaflet layer group holding the station markers */
+var mapLayer = "pressure"; /* which deviation colors the markers: pressure | temperature */
+var CTX = null;           /* last render context: {runList, rowsByRun, baselines, fills, latestRun} */
 
 function parseCSV(text) {
   var rows = [], row = [], field = "", inQuotes = false;
@@ -249,6 +351,16 @@ function agoText(ts) {
   return Math.floor(h / 24) + " d ago";
 }
 
+/* A span of time in words: "25 min", "11.4 h", "2.1 d". */
+function durText(ms) {
+  if (ms === null || ms === undefined || isNaN(ms) || ms < 0) return "";
+  var mins = ms / 60000;
+  if (mins < 90) return Math.round(mins) + " min";
+  var h = mins / 60;
+  if (h < 48) return (Math.round(h * 10) / 10) + " h";
+  return (Math.round(h / 24 * 10) / 10) + " d";
+}
+
 function compass(deg) {
   if (deg === null || deg === undefined || deg === "") return "";
   var dirs = ["N","NNE","NE","ENE","E","ESE","SE","SSE","S","SSW","SW","WSW","W","WNW","NW","NNW"];
@@ -273,10 +385,11 @@ function median(vals) {
 }
 
 /* Small inline-SVG sparkline of a value series (nulls skipped). */
-function sparkline(vals, color) {
+function sparkline(vals, color, w, h) {
+  w = w || 84; h = h || 22;
   var pts = vals.filter(function (v) { return v !== null; });
   if (pts.length < 2) return '<span class="hole">&mdash;</span>';
-  var w = 84, h = 22, pad = 2;
+  var pad = 2;
   var min = Math.min.apply(null, pts), max = Math.max.apply(null, pts);
   if (max - min < 1e-9) { max = min + 1; }
   var step = (w - 2 * pad) / (pts.length - 1);
@@ -326,7 +439,7 @@ function traceSVG(runs, rowsByRun, field, unit, color) {
   svg += '<polyline points="' + line.join(" ") + '" fill="none" stroke="' + color + '" stroke-width="2" stroke-linejoin="round"/>';
   [hi, lo].forEach(function (v) {
     svg += '<text x="' + (padL - 6) + '" y="' + (Y(v) + 4) + '" fill="#9fb0bd" font-size="11" text-anchor="end">' +
-      esc(v.toFixed(field === "pressure_hpa" ? 0 : 0)) + '</text>';
+      esc(v.toFixed(0)) + '</text>';
     svg += '<line x1="' + padL + '" x2="' + (W - padR) + '" y1="' + Y(v) + '" y2="' + Y(v) +
       '" stroke="#2c3a46" stroke-width="1" stroke-dasharray="3 4"/>';
   });
@@ -345,42 +458,264 @@ function devColor(dev, stale) {
   return "#5fd68a";
 }
 
-function initMap(rows) {
-  var el = document.getElementById("map");
-  if (!el || typeof L === "undefined") {
-    if (el) el.innerHTML = '<p class="note" style="padding:12px">The map library could not be loaded — the table below carries the same read.</p>';
-    return;
-  }
-  if (mapObj) { mapObj.remove(); mapObj = null; }
-  mapObj = L.map("map", { scrollWheelZoom: false });
-  L.tileLayer("https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Dark_Gray_Base/MapServer/tile/{z}/{y}/{x}", {
-    attribution: "Esri, HERE, Garmin, &copy; OpenStreetMap contributors, and the GIS user community",
-    maxZoom: 16
-  }).addTo(mapObj);
-  L.tileLayer("https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Dark_Gray_Reference/MapServer/tile/{z}/{y}/{x}", {
-    maxZoom: 16
-  }).addTo(mapObj);
-  var bounds = [];
-  rows.forEach(function (r) {
-    var c = COORD[r.station_id];
-    if (!c) return;
-    var stale = r.stale === "True";
-    var dev = rawNum(r.field_dev_hpa);
-    var color = devColor(dev, stale);
-    var radius = 8 + Math.min(9, Math.abs(dev || 0) * 6);
-    var p = rawNum(r.pressure_hpa), t = rawNum(r.temperature_f);
-    var pop = "<b>" + esc(CITY[r.station_id] || r.station_id) + " " + esc(r.station_id) + "</b><br>" +
-      "Pressure: " + (p === null ? "—" : p.toFixed(2) + " hPa") + "<br>" +
-      "Deviation from triad median: " + (dev === null ? "—" : (dev >= 0 ? "+" : "") + dev.toFixed(2) + " hPa") + "<br>" +
-      "Temp: " + (t === null ? "—" : t.toFixed(1) + " °F") + "<br>" +
-      "Severity: " + esc(r.severity || "—") + (stale ? "<br><b>STALE — not voting</b>" : "");
-    L.circleMarker(c, {
-      radius: radius, color: color, weight: 2,
-      fillColor: color, fillOpacity: stale ? 0.25 : 0.65
-    }).addTo(mapObj).bindPopup(pop);
-    bounds.push(c);
+/* Temperature deviations are in °F, so the same hues get wider thresholds. */
+function tempColor(dev, stale) {
+  if (stale || dev === null) return "#8a9aa8";
+  if (dev >= 6) return "#ff5a5a";
+  if (dev >= 3) return "#ff9f43";
+  if (dev <= -6) return "#3b82f6";
+  if (dev <= -3) return "#6cb8ff";
+  return "#5fd68a";
+}
+
+/* ------------------------------------------------------------------ *
+ * Own-baseline reads (requirement C).
+ * Baseline recipe: for each station and field, the median of that
+ * station's readings across every run in this archive. Real archived
+ * observations only — display fills are never inputs here.
+ * ------------------------------------------------------------------ */
+var BASE_FIELDS = ["pressure_hpa", "temperature_f", "dewpoint_c", "relative_humidity_pct", "wind_speed_ms"];
+
+function computeBaselines(rowsByRun, runList) {
+  var acc = {};
+  runList.forEach(function (ts) {
+    rowsByRun[ts].forEach(function (r) {
+      if (!acc[r.station_id]) acc[r.station_id] = {};
+      BASE_FIELDS.forEach(function (f) {
+        var v = rawNum(r[f]);
+        if (v !== null) {
+          if (!acc[r.station_id][f]) acc[r.station_id][f] = [];
+          acc[r.station_id][f].push(v);
+        }
+      });
+    });
   });
-  if (bounds.length) mapObj.fitBounds(bounds, { padding: [28, 28] });
+  var base = {};
+  Object.keys(acc).forEach(function (id) {
+    base[id] = {};
+    BASE_FIELDS.forEach(function (f) {
+      base[id][f] = (acc[id][f] && acc[id][f].length) ? median(acc[id][f]) : null;
+    });
+  });
+  return base;
+}
+
+/* The field's current drift: median deviation from own baselines across the
+   stations reporting that field in this run. Live stations are the pool when
+   any live station reports the field; if none does (a feed-wide gap in that
+   field), the run's reporting stations — whose archived values are real
+   observations, some carried — form the pool. Real observations only; used
+   by the tier-2 display fill and nothing else. */
+function fieldDrift(rows, baselines, field) {
+  function pool(onlyLive) {
+    var devs = [];
+    rows.forEach(function (r) {
+      if (onlyLive && r.stale === "True") return;
+      var v = rawNum(r[field]);
+      var b = baselines[r.station_id] ? baselines[r.station_id][field] : null;
+      if (v !== null && b !== null && b !== undefined) devs.push(v - b);
+    });
+    return devs;
+  }
+  var live = pool(true);
+  if (live.length) return median(live);
+  var all = pool(false);
+  return all.length ? median(all) : null;
+}
+
+function distKm(a, b) {
+  if (!a || !b) return 1e9;
+  var rad = Math.PI / 180;
+  var dLat = (b[0] - a[0]) * rad, dLon = (b[1] - a[1]) * rad;
+  var s = Math.sin(dLat / 2) * Math.sin(dLat / 2) +
+    Math.cos(a[0] * rad) * Math.cos(b[0] * rad) * Math.sin(dLon / 2) * Math.sin(dLon / 2);
+  return 6371 * 2 * Math.atan2(Math.sqrt(s), Math.sqrt(1 - s));
+}
+
+/* ------------------------------------------------------------------ *
+ * Display fills (requirement D) — Tod's separation protocol.
+ * A fill is produced ONLY for a blank field on a LIVE station, ONLY
+ * for display in the table / station card, and is tagged on sight.
+ * Tier 1: nearest non-stale station's actual current value.
+ * Tier 2: the station's own baseline + the network's current median
+ *         deviation for that field ("baseline+field").
+ * Fills are never read by triadStatus, baselines, traces, the ribbon,
+ * deviation math, or the map. Stale stations are never filled.
+ * ------------------------------------------------------------------ */
+var FILL_FIELDS = ["pressure_hpa", "temperature_f", "dewpoint_c", "relative_humidity_pct", "wind_speed_ms"];
+
+function computeFills(rows, baselines) {
+  var fills = {};
+  function setFill(id, field, fill) {
+    if (!fills[id]) fills[id] = {};
+    fills[id][field] = fill;
+  }
+  rows.forEach(function (r) {
+    if (r.stale === "True") return; /* stale rows stay holes, by protocol */
+    FILL_FIELDS.forEach(function (f) {
+      if (rawNum(r[f]) !== null) return;
+      /* Tier 1 — nearest live station actually reporting this field. */
+      var best = null, bestD = 1e9;
+      rows.forEach(function (o) {
+        if (o.station_id === r.station_id || o.stale === "True") return;
+        var v = rawNum(o[f]);
+        if (v === null) return;
+        var d = distKm(COORD[r.station_id], COORD[o.station_id]);
+        if (d < bestD) { bestD = d; best = { id: o.station_id, value: v }; }
+      });
+      if (best) {
+        setFill(r.station_id, f, { value: best.value, tier: 1, source: CITY[best.id] || best.id });
+        return;
+      }
+      /* Tier 2 — own baseline shifted by the field's current drift. */
+      var base = baselines[r.station_id] ? baselines[r.station_id][f] : null;
+      var drift = fieldDrift(rows, baselines, f);
+      if (base !== null && base !== undefined && drift !== null) {
+        setFill(r.station_id, f, { value: base + drift, tier: 2, source: "baseline+field" });
+      }
+    });
+    /* Wind direction has no honest baseline drift; tier 1 only, and only
+       from a station that is itself reporting a direction right now. */
+    if (rawNum(r.wind_dir_deg) === null) {
+      var b2 = null, bd = 1e9;
+      rows.forEach(function (o) {
+        if (o.station_id === r.station_id || o.stale === "True") return;
+        var v = rawNum(o.wind_dir_deg);
+        if (v === null) return;
+        var d = distKm(COORD[r.station_id], COORD[o.station_id]);
+        if (d < bd) { bd = d; b2 = { id: o.station_id, value: v }; }
+      });
+      if (b2) setFill(r.station_id, "wind_dir_deg", { value: b2.value, tier: 1, source: CITY[b2.id] || b2.id });
+    }
+  });
+  return fills;
+}
+
+function countFills(fills) {
+  var n = 0;
+  Object.keys(fills).forEach(function (id) { n += Object.keys(fills[id]).length; });
+  return n;
+}
+
+/* The value to DISPLAY for a field: the real reading if present, else the
+   tagged fill, else null. Computations never call this — display only. */
+function dispVal(row, field) {
+  var v = rawNum(row[field]);
+  if (v !== null) return { v: v, fill: null };
+  var f = (CTX && CTX.fills && CTX.fills[row.station_id]) ? CTX.fills[row.station_id][field] : null;
+  return f ? { v: f.value, fill: f } : { v: null, fill: null };
+}
+
+function fillTag(fill) {
+  if (!fill) return "";
+  var label = fill.tier === 1 ? "filled · nearest live" : "est. · baseline+field";
+  var title = fill.tier === 1
+    ? "Display fill only — never used in any read. Value reported now by " + fill.source + ", the nearest live station."
+    : "Display estimate only — never used in any read. This station's own archive baseline, shifted by the field's current drift across the stations reporting it.";
+  return ' <span class="filltag" title="' + esc(title) + '">' + label + '</span>';
+}
+
+function fillWrap(text, fill) {
+  return fill ? '<span class="fillval">' + text + '</span>' : text;
+}
+
+/* ------------------------------------------------------------------ *
+ * State history (requirements A + B): the triad state of every run,
+ * the current streak, occupancy and longest dwells. Real reads only.
+ * ------------------------------------------------------------------ */
+function stateSeries(runList, rowsByRun) {
+  return runList.map(function (ts) {
+    return { ts: ts, state: triadStatus(rowsByRun[ts]) };
+  });
+}
+
+function currentStreak(series) {
+  if (!series.length) return null;
+  var cur = series[series.length - 1].state;
+  var i = series.length - 1;
+  while (i >= 0 && series[i].state === cur) i--;
+  var startIdx = i + 1;
+  return {
+    state: cur,
+    count: series.length - startIdx,
+    sinceTs: series[startIdx].ts,
+    prevState: i >= 0 ? series[i].state : null,
+    flipped: startIdx === series.length - 1 && series.length > 1
+  };
+}
+
+function occupancy(series) {
+  var counts = {}, longest = {}, streakState = null, streakStart = 0;
+  function closeStreak(endIdx) {
+    if (streakState === null) return;
+    var len = endIdx - streakStart;
+    var spanMs = new Date(series[endIdx - 1].ts).getTime() - new Date(series[streakStart].ts).getTime();
+    if (!longest[streakState] || len > longest[streakState].runs) {
+      longest[streakState] = { runs: len, spanMs: spanMs };
+    }
+  }
+  series.forEach(function (s, i) {
+    counts[s.state] = (counts[s.state] || 0) + 1;
+    if (s.state !== streakState) { closeStreak(i); streakState = s.state; streakStart = i; }
+  });
+  closeStreak(series.length);
+  return { counts: counts, longest: longest };
+}
+
+/* The hero's briefing sentence: the lead change, in the bot's own register. */
+function briefingSentence(runList, rowsByRun, series) {
+  var streak = currentStreak(series);
+  if (runList.length < 2) {
+    return "The triad reads " + streak.state + " — " + TRIAD[streak.state] + ".";
+  }
+  var latest = runList[runList.length - 1], prev = runList[runList.length - 2];
+  if (streak.flipped) {
+    return "The triad flipped from " + streak.prevState + " to " + streak.state + " on this run.";
+  }
+  var cur = {}, old = {};
+  rowsByRun[latest].forEach(function (r) { cur[r.station_id] = r; });
+  rowsByRun[prev].forEach(function (r) { old[r.station_id] = r; });
+  var mover = null;
+  Object.keys(cur).forEach(function (id) {
+    if (!old[id]) return;
+    var a = rawNum(cur[id].pressure_hpa), b = rawNum(old[id].pressure_hpa);
+    if (a === null || b === null) return;
+    var d = a - b;
+    if (!mover || Math.abs(d) > Math.abs(mover.d)) mover = { id: id, d: d };
+  });
+  var hold = streak.count > 1 ? ", holding " + streak.state + " for a " + streak.count + ordinalSuffix(streak.count) + " straight run" : "";
+  if (mover && Math.abs(mover.d) >= 0.05) {
+    return "Pressure " + (mover.d >= 0 ? "rose fastest" : "fell fastest") + " at " +
+      (CITY[mover.id] || mover.id) + " (" + (mover.d >= 0 ? "+" : "−") +
+      Math.abs(mover.d).toFixed(2) + " hPa since the previous run)" + hold + ".";
+  }
+  return "Little moved since the previous run" + hold + ".";
+}
+
+function ordinalSuffix(n) {
+  var s = ["th", "st", "nd", "rd"], v = n % 100;
+  return s[(v - 20) % 10] || s[v] || s[0];
+}
+
+/* A verdict sentence under the map, from the bot's own deviation field. */
+function fieldVerdict(rows) {
+  var live = rows.filter(function (r) { return r.stale !== "True" && rawNum(r.field_dev_hpa) !== null; });
+  if (live.length < 2) return "";
+  var hi = live[0], lo = live[0];
+  live.forEach(function (r) {
+    if (rawNum(r.field_dev_hpa) > rawNum(hi.field_dev_hpa)) hi = r;
+    if (rawNum(r.field_dev_hpa) < rawNum(lo.field_dev_hpa)) lo = r;
+  });
+  var hd = rawNum(hi.field_dev_hpa), ld = rawNum(lo.field_dev_hpa);
+  var spread = hd - ld;
+  if (spread < 0.35) {
+    return "The field is nearly flat: every live station sits within " + spread.toFixed(2) +
+      " hPa of the triad median — no corner of the network is pulling away from the rest.";
+  }
+  return "The field is tilting: " + (CITY[hi.station_id] || hi.station_id) + " rides " +
+    (hd >= 0 ? "+" : "−") + Math.abs(hd).toFixed(2) + " hPa against the triad median while " +
+    (CITY[lo.station_id] || lo.station_id) + " sits " + (ld >= 0 ? "+" : "−") + Math.abs(ld).toFixed(2) +
+    " — a spread of " + spread.toFixed(2) + " hPa across the live stations.";
 }
 
 function changedItems(rowsByRun, runList) {
@@ -412,26 +747,301 @@ function changedItems(rowsByRun, runList) {
   return items;
 }
 
+/* ------------------------------------------------------------------ *
+ * Map (requirement F): one map, marker coloring switchable between
+ * the bot's pressure-deviation field and temperature deviation from
+ * the live triad median. Real observations only — fills never color.
+ * ------------------------------------------------------------------ */
+function tempDevOf(rows, row) {
+  var temps = rows.filter(function (r) { return r.stale !== "True"; })
+    .map(function (r) { return rawNum(r.temperature_f); })
+    .filter(function (v) { return v !== null; });
+  var med = median(temps);
+  var t = rawNum(row.temperature_f);
+  return (med === null || t === null) ? null : t - med;
+}
+
+function drawMarkers(rows) {
+  if (!mapObj || !markerLayer || typeof L === "undefined") return;
+  markerLayer.clearLayers();
+  var legend = document.getElementById("maplegend");
+  rows.forEach(function (r) {
+    var c = COORD[r.station_id];
+    if (!c) return;
+    var stale = r.stale === "True";
+    var pDev = rawNum(r.field_dev_hpa);
+    var tDev = tempDevOf(rows, r);
+    var dev, color, scale;
+    if (mapLayer === "temperature") { dev = tDev; color = tempColor(dev, stale); scale = 1.4; }
+    else { dev = pDev; color = devColor(dev, stale); scale = 6; }
+    var radius = 8 + Math.min(9, Math.abs(dev || 0) * scale);
+    var p = rawNum(r.pressure_hpa), t = rawNum(r.temperature_f);
+    var base = CTX && CTX.baselines ? CTX.baselines[r.station_id] : null;
+    var ownLine = "";
+    if (base && p !== null && base.pressure_hpa !== null) {
+      var od = p - base.pressure_hpa;
+      ownLine = "<br>Vs its own baseline: " + (od >= 0 ? "+" : "−") + Math.abs(od).toFixed(2) + " hPa";
+    }
+    var pop = "<b>" + esc(CITY[r.station_id] || r.station_id) + " " + esc(r.station_id) + "</b><br>" +
+      "Pressure: " + (p === null ? "—" : p.toFixed(2) + " hPa") + "<br>" +
+      "Deviation from triad median: " + (pDev === null ? "—" : (pDev >= 0 ? "+" : "") + pDev.toFixed(2) + " hPa") + "<br>" +
+      "Temp: " + (t === null ? "—" : t.toFixed(1) + " °F") +
+      (tDev === null ? "" : " (" + (tDev >= 0 ? "+" : "−") + Math.abs(tDev).toFixed(1) + "° vs median)") +
+      ownLine + "<br>" +
+      "Severity: " + esc(r.severity || "—") + (stale ? "<br><b>STALE — not voting</b>" : "") +
+      '<br><span style="color:#9fb0bd">Station card below &darr;</span>';
+    var marker = L.circleMarker(c, {
+      radius: radius, color: color, weight: 2,
+      fillColor: color, fillOpacity: stale ? 0.25 : 0.65
+    }).addTo(markerLayer).bindPopup(pop);
+    marker.on("click", function () { showStationDetail(r.station_id); });
+  });
+  if (legend) {
+    if (mapLayer === "temperature") {
+      legend.innerHTML = 'Marker color is each station&rsquo;s temperature deviation from the live triad median:' +
+        '<span class="dot" style="background:#ff5a5a"></span>6&deg;F+ warmer' +
+        '<span class="dot" style="background:#ff9f43"></span>warmer' +
+        '<span class="dot" style="background:#5fd68a"></span>near' +
+        '<span class="dot" style="background:#6cb8ff"></span>cooler' +
+        '<span class="dot" style="background:#3b82f6"></span>6&deg;F+ cooler' +
+        '<span class="dot" style="background:#8a9aa8"></span>stale. Bigger marker, bigger deviation. Tap a marker for the station&rsquo;s card.';
+    } else {
+      legend.innerHTML = 'Marker color is the bot&rsquo;s own deviation field:' +
+        '<span class="dot" style="background:#ff5a5a"></span>well above median' +
+        '<span class="dot" style="background:#ff9f43"></span>above' +
+        '<span class="dot" style="background:#5fd68a"></span>near' +
+        '<span class="dot" style="background:#6cb8ff"></span>below' +
+        '<span class="dot" style="background:#3b82f6"></span>well below' +
+        '<span class="dot" style="background:#8a9aa8"></span>stale. Bigger marker, bigger deviation. Tap a marker for the station&rsquo;s card.';
+    }
+  }
+}
+
+function initMap(rows) {
+  var el = document.getElementById("map");
+  if (!el || typeof L === "undefined") {
+    if (el) el.innerHTML = '<p class="note" style="padding:12px">The map library could not be loaded — the table below carries the same read.</p>';
+    return;
+  }
+  if (mapObj) { mapObj.remove(); mapObj = null; }
+  mapObj = L.map("map", { scrollWheelZoom: false });
+  L.tileLayer("https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Dark_Gray_Base/MapServer/tile/{z}/{y}/{x}", {
+    attribution: "Esri, HERE, Garmin, &copy; OpenStreetMap contributors, and the GIS user community",
+    maxZoom: 16
+  }).addTo(mapObj);
+  L.tileLayer("https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Dark_Gray_Reference/MapServer/tile/{z}/{y}/{x}", {
+    maxZoom: 16
+  }).addTo(mapObj);
+  markerLayer = L.layerGroup().addTo(mapObj);
+  drawMarkers(rows);
+  var bounds = rows.map(function (r) { return COORD[r.station_id]; }).filter(Boolean);
+  if (bounds.length) mapObj.fitBounds(bounds, { padding: [28, 28] });
+}
+
+function setMapLayer(layer) {
+  mapLayer = layer;
+  var btns = document.querySelectorAll(".layertoggle button");
+  for (var i = 0; i < btns.length; i++) {
+    btns[i].className = btns[i].getAttribute("data-layer") === layer ? "on" : "";
+  }
+  if (CTX) drawMarkers(CTX.rowsByRun[CTX.latestRun]);
+}
+
+/* ------------------------------------------------------------------ *
+ * Station detail card (requirement E). Opened from a table row or a
+ * map marker. The baseline story is told in words, from real readings.
+ * ------------------------------------------------------------------ */
+function showStationDetail(id) {
+  var box = document.getElementById("detail");
+  if (!box || !CTX) return;
+  var rows = CTX.rowsByRun[CTX.latestRun];
+  var row = null;
+  rows.forEach(function (r) { if (r.station_id === id) row = r; });
+  if (!row) return;
+  var stale = row.stale === "True";
+  var base = CTX.baselines[id] || {};
+  var nRuns = CTX.runList.length;
+
+  var hist = [];
+  CTX.runList.forEach(function (ts) {
+    CTX.rowsByRun[ts].forEach(function (r) {
+      if (r.station_id === id) hist.push(rawNum(r.pressure_hpa));
+    });
+  });
+  var net = 0, haveNet = false;
+  var firstV = null, lastV = null;
+  hist.forEach(function (v) { if (v !== null) { if (firstV === null) firstV = v; lastV = v; } });
+  if (firstV !== null && lastV !== null) { net = lastV - firstV; haveNet = true; }
+
+  function dv(field, digits, suffix, convert) {
+    var d = dispVal(row, field);
+    if (d.v === null) return '<span class="hole">&mdash;</span>';
+    var v = convert ? convert(d.v) : d.v;
+    return fillWrap(esc(v.toFixed(digits) + (suffix || "")), d.fill) + fillTag(d.fill);
+  }
+  var wsp = dispVal(row, "wind_speed_ms"), wdr = dispVal(row, "wind_dir_deg");
+  var windHtml = '<span class="hole">&mdash;</span>';
+  if (wsp.v !== null) {
+    var mph = (wsp.v * 2.23694).toFixed(0);
+    windHtml = fillWrap(esc(wsp.v.toFixed(1) + " m/s (" + mph + " mph)" + (wdr.v === null ? "" : compass(wdr.v))), wsp.fill || wdr.fill) +
+      fillTag(wsp.fill || wdr.fill);
+  }
+
+  /* The baseline story — real current readings only; a blank or filled
+     value never narrates. */
+  var story = "";
+  var pNow = rawNum(row.pressure_hpa), tNow = rawNum(row.temperature_f);
+  if (stale) {
+    story = (CITY[id] || id) + " is stale this run — its feed is " +
+      (rawNum(row.obs_age_min) !== null ? Math.round(rawNum(row.obs_age_min)) + " min old" : "behind") +
+      ", so it is drawn but not voting. Its own archive baseline is " +
+      (base.pressure_hpa !== null && base.pressure_hpa !== undefined ? base.pressure_hpa.toFixed(1) + " hPa" : "not yet established") +
+      " (median of its readings across " + nRuns + " archived runs).";
+  } else if (pNow !== null && base.pressure_hpa !== null && base.pressure_hpa !== undefined) {
+    var dp = pNow - base.pressure_hpa;
+    story = (CITY[id] || id) + "&rsquo;s own archive baseline is " + base.pressure_hpa.toFixed(1) +
+      " hPa — the median of its readings across " + nRuns + " archived runs. It is currently reading " +
+      pNow.toFixed(2) + " hPa, which is " + Math.abs(dp).toFixed(2) + " hPa " +
+      (dp >= 0 ? "above" : "below") + " its own normal.";
+    if (tNow !== null && base.temperature_f !== null && base.temperature_f !== undefined) {
+      var dt = tNow - base.temperature_f;
+      story += " Its temperature baseline is " + base.temperature_f.toFixed(1) + " &deg;F; it now reads " +
+        tNow.toFixed(1) + " &deg;F, " + Math.abs(dt).toFixed(1) + "&deg; " + (dt >= 0 ? "above" : "below") + " its own normal.";
+    }
+  } else {
+    story = (CITY[id] || id) + " reported no live pressure reading this run, so there is no baseline story to tell yet — the hole is shown, not papered over.";
+  }
+
+  var age = rawNum(row.obs_age_min);
+  box.innerHTML =
+    '<h3>' + esc(CITY[id] || id) + ' <span style="color:var(--muted)">' + esc(id) + '</span> ' +
+    '<span class="badge ' + esc(row.severity || "STALE") + '">' + esc(row.severity || "—") + '</span>' +
+    (stale ? ' <span class="badge STALE">STALE</span>' : '') + '</h3>' +
+    '<div class="dsub">State ' + esc(row.state_code || "—") + ' &middot; observation ' +
+    (age !== null ? Math.round(age) + ' min old' : 'age unknown') +
+    (row.obs_ts_utc ? ' &middot; ' + esc(fmtTime(row.obs_ts_utc)) : '') + '</div>' +
+    '<p class="story">' + story + '</p>' +
+    sparkline(hist, stale ? "#8a9aa8" : (haveNet && net >= 0 ? "#ff9f43" : "#6cb8ff"), 300, 64) +
+    '<div class="dvals">' +
+    '<span><b>Pressure</b>' + dv("pressure_hpa", 2, " hPa") + '</span>' +
+    '<span><b>Temp</b>' + dv("temperature_f", 1, " °F") + '</span>' +
+    '<span><b>Dewpoint</b>' + dv("dewpoint_c", 1, " °F", function (c) { return c * 9 / 5 + 32; }) + '</span>' +
+    '<span><b>Humidity</b>' + dv("relative_humidity_pct", 1, "%") + '</span>' +
+    '<span><b>Wind</b>' + windHtml + '</span>' +
+    '<span><b>V_sys</b>' + (num(row.v_sys, 4) === null ? '<span class="hole">&mdash;</span>' : esc(num(row.v_sys, 4))) + '</span>' +
+    '<span><b>R_Z0</b>' + (num(row.ratio_z0, 2) === null ? '<span class="hole">&mdash;</span>' : esc(num(row.ratio_z0, 2))) + '</span>' +
+    '</div>';
+  box.scrollIntoView({ behavior: "smooth", block: "nearest" });
+}
+
+/* ------------------------------------------------------------------ *
+ * Official NWS alerts (requirement G) — api.weather.gov, no key.
+ * Their own lane, their own label; a failure here never touches
+ * the WeatherBot read.
+ * ------------------------------------------------------------------ */
+var ALERT_POINTS = [
+  [33.6636, -101.8225],  /* Lubbock — NE anchor */
+  [33.3016, -104.5306],  /* Roswell — NW anchor */
+  [31.9425, -102.2019]   /* Midland — S anchor */
+];
+
+function loadAlerts() {
+  var box = document.getElementById("alerts");
+  if (!box) return;
+  var reqs = ALERT_POINTS.map(function (p) {
+    return fetch("https://api.weather.gov/alerts/active?point=" + p[0] + "," + p[1], {
+      headers: { "Accept": "application/geo+json" }
+    }).then(function (r) {
+      if (!r.ok) throw new Error("alerts " + r.status);
+      return r.json();
+    }).catch(function () { return null; });
+  });
+  Promise.all(reqs).then(function (results) {
+    if (results.every(function (r) { return r === null; })) {
+      box.innerHTML = ""; /* every anchor failed: the lane hides, the page is unaffected */
+      return;
+    }
+    var seen = {}, alerts = [];
+    results.forEach(function (res) {
+      if (!res || !res.features) return;
+      res.features.forEach(function (f) {
+        var key = f.id || (f.properties && f.properties.id);
+        if (!key || seen[key]) return;
+        seen[key] = true;
+        alerts.push(f.properties || {});
+      });
+    });
+    var html = '<section class="alertstrip fadein"><div class="alabel">Official NWS alerts — National Weather Service</div>';
+    if (!alerts.length) {
+      html += '<div class="aempty">No active NWS alerts for the triad area.</div>';
+    } else {
+      alerts.slice(0, 6).forEach(function (a) {
+        var sev = a.severity || "Unknown";
+        var when = a.ends || a.expires;
+        html += '<div class="ahead"><span class="sevchip ' + esc(sev) + '">' + esc(sev.toUpperCase()) + '</span>' +
+          esc(a.event || "Alert") + '</div>';
+        if (a.headline) html += '<div class="ameta">' + esc(a.headline) + '</div>';
+        html += '<div class="ameta">' +
+          (a.areaDesc ? esc(a.areaDesc) + ' &middot; ' : '') +
+          (when ? 'until ' + esc(fmtTime(when)) : '') + '</div>';
+      });
+      if (alerts.length > 6) html += '<div class="ameta">…and ' + (alerts.length - 6) + ' more.</div>';
+    }
+    html += '<div class="ameta" style="margin-top:6px">Official products in their own lane — separate from the WeatherBot state read below.</div></section>';
+    box.innerHTML = html;
+  }).catch(function () { box.innerHTML = ""; });
+}
+
 function render(latestRun, runList, rowsByRun) {
   var rows = rowsByRun[latestRun];
   var status = triadStatus(rows);
-  var nStale = rows.filter(function (r) { return r.stale === "True"; }).length;
   var app = document.getElementById("app");
   latestRunTs = new Date(latestRun).getTime();
+
+  /* Page accent follows the state severity (requirement H). */
+  document.documentElement.style.setProperty("--accent", STATE_COLORS[status] || "#39d5e8");
+
+  var baselines = computeBaselines(rowsByRun, runList);
+  var fills = computeFills(rows, baselines);
+  CTX = { runList: runList, rowsByRun: rowsByRun, baselines: baselines, fills: fills, latestRun: latestRun };
+
+  var series = stateSeries(runList, rowsByRun);
+  var streak = currentStreak(series);
+  var occ = occupancy(series);
+
+  var staleRows = rows.filter(function (r) { return r.stale === "True"; });
+  var nLive = rows.length - staleRows.length;
+  var staleNames = staleRows.map(function (r) { return CITY[r.station_id] || r.station_id; });
 
   var runDate = latestRun.slice(0, 10);
   var runClock = latestRun.slice(11, 19).replace(/:/g, "") + "Z";
   var cardPath = LIVE_BASE + "cards/" + runDate + "/" + runClock + ".png";
 
   var html = "";
-  html += '<section class="status st-' + status + ' fadein">';
-  html += '<div class="word">' + esc(status) + '</div>';
+  /* ---- Hero (requirement A) ---- */
+  html += '<section class="status st-' + status + (streak.flipped ? ' flipped' : '') + ' fadein">';
+  html += '<div class="word">' + esc(status) +
+    (streak.flipped ? '<span class="flipchip">State changed on this run</span>' : '') + '</div>';
   html += '<div class="meaning">' + esc(TRIAD[status]) + '</div>';
+  html += '<div class="briefing">' + esc(briefingSentence(runList, rowsByRun, series)) + '</div>';
+  if (streak.count >= runList.length && runList.length > 1) {
+    html += '<div class="heldline">' + esc(status) + ' has held for the entire archive — all ' +
+      runList.length + ' runs on record.</div>';
+  } else if (streak.count > 1) {
+    html += '<div class="heldline">' + esc(status) + ' has held for ' + streak.count +
+      ' straight runs — in place since the ' + esc(fmtTime(streak.sinceTs)) + ' run (about ' +
+      durText(latestRunTs - new Date(streak.sinceTs).getTime()) + ').</div>';
+  } else if (streak.flipped) {
+    html += '<div class="heldline">New on this run — the previous state, ' + esc(streak.prevState) +
+      ', gave way at the ' + esc(fmtTime(streak.sinceTs)) + ' run.</div>';
+  }
   html += '<div class="asof">Read as of the last bot run: <b>' + esc(fmtTime(latestRun)) + '</b>' +
     ' &middot; <span class="ago" id="ago"></span></div>';
-  html += '<div class="counts">' + rows.length + ' stations &middot; ' +
-    (rows.length - nStale) + ' live, ' + nStale + ' stale &middot; archive holds ' +
-    runList.length + ' runs</div>';
+  /* ---- The vote, as a designed element (requirement D) ---- */
+  html += '<div class="integrity"><b>' + nLive + ' of ' + rows.length + ' stations reporting</b> &middot; ' +
+    countFills(fills) + ' values filled for display' +
+    (staleNames.length ? ' &middot; stale, not voting: ' + esc(staleNames.join(", ")) : '') +
+    ' &middot; archive holds ' + runList.length + ' runs</div>';
   html += '<div class="sweep"></div>';
   html += '</section>';
 
@@ -446,15 +1056,36 @@ function render(latestRun, runList, rowsByRun) {
   html += '<figcaption>Latest dashboard card, from the same run. If a run archived no card, this space says so instead of showing an old one.</figcaption>';
   html += '</figure>';
 
-  html += '<h2>Station map — pressure deviation from the triad median</h2>';
+  /* ---- State ribbon + occupancy (requirement B) ---- */
+  html += '<h2>State history — every run in the archive</h2>';
+  html += '<div class="ribbonwrap fadein"><div class="ribbon" role="img" aria-label="Triad state of each archived run, oldest to newest">';
+  series.forEach(function (s, i) {
+    html += '<div class="seg' + (i === series.length - 1 ? ' now' : '') + '" style="background:' +
+      (STATE_COLORS[s.state] || "#8a9aa8") + '" title="' + esc(fmtTime(s.ts)) + ' — ' + esc(s.state) + '"></div>';
+  });
+  html += '</div><ul class="occu">';
+  ["CRITICAL", "WARNING", "ELEVATED", "NOMINAL", "STALE"].forEach(function (st) {
+    var n = occ.counts[st] || 0;
+    if (!n) return;
+    var share = Math.round(n / series.length * 100);
+    var lg = occ.longest[st];
+    html += '<li><span class="swatch" style="background:' + STATE_COLORS[st] + '"></span><b>' + st + '</b> — ' +
+      n + ' of ' + series.length + ' runs (' + share + '%)' +
+      (lg ? ' &middot; longest hold ' + lg.runs + ' consecutive runs (spanning ~' + durText(lg.spanMs) + ')' : '') +
+      '</li>';
+  });
+  html += '</ul><p class="note" style="margin-top:4px">One segment per bot run, oldest at the left; the outlined segment is the latest run. ' +
+    'This is the MAP layer: how long each state held, and when the field flipped.</p></div>';
+
+  /* ---- Map (requirements C verdict + F layers) ---- */
+  html += '<h2>Station map — deviation from the field</h2>';
+  html += '<div class="layertoggle" role="group" aria-label="Map coloring">' +
+    '<button data-layer="pressure" class="' + (mapLayer === "pressure" ? "on" : "") + '">Pressure deviation</button>' +
+    '<button data-layer="temperature" class="' + (mapLayer === "temperature" ? "on" : "") + '">Temperature deviation</button></div>';
   html += '<div id="map" class="fadein"></div>';
-  html += '<p class="maplegend">Marker color is the bot&rsquo;s own deviation field:' +
-    '<span class="dot" style="background:#ff5a5a"></span>well above median' +
-    '<span class="dot" style="background:#ff9f43"></span>above' +
-    '<span class="dot" style="background:#5fd68a"></span>near' +
-    '<span class="dot" style="background:#6cb8ff"></span>below' +
-    '<span class="dot" style="background:#3b82f6"></span>well below' +
-    '<span class="dot" style="background:#8a9aa8"></span>stale. Bigger marker, bigger deviation. Tap a marker for the station&rsquo;s read.</p>';
+  html += '<p class="maplegend" id="maplegend"></p>';
+  var verdict = fieldVerdict(rows);
+  if (verdict) html += '<p class="verdict">' + esc(verdict) + '</p>';
 
   html += '<h2>The archive so far — triad median with station spread</h2>';
   html += '<div class="chartbox fadein">';
@@ -464,16 +1095,16 @@ function render(latestRun, runList, rowsByRun) {
   html += traceSVG(runList, rowsByRun, "temperature_f", "F", "#ffc93c");
   html += '</div>';
 
+  /* ---- Station table (requirements C + D) ---- */
   html += '<h2>Stations — latest run</h2>';
   html += '<div class="tablewrap"><table><thead><tr>' +
-    '<th>Station</th><th>Pressure</th><th>&Delta;P</th><th>Trend</th><th>Temp</th><th>Dewpoint</th><th>Humidity</th>' +
+    '<th>Station</th><th>Pressure</th><th>&Delta;P</th><th>Trend</th><th>Vs own baseline</th><th>Temp</th><th>Dewpoint</th><th>Humidity</th>' +
     '<th>Wind</th><th>V_sys</th><th>R_Z0</th><th>Severity</th><th>State</th><th>Obs age</th>' +
     '</tr></thead><tbody>';
 
   var ordered = STATIONS.map(function (s) { return s[0]; });
   rows.sort(function (a, b) { return ordered.indexOf(a.station_id) - ordered.indexOf(b.station_id); });
 
-  /* Per-station pressure history across the archive, for sparklines. */
   var history = {};
   runList.forEach(function (ts) {
     rowsByRun[ts].forEach(function (r) {
@@ -489,16 +1120,19 @@ function render(latestRun, runList, rowsByRun) {
   rows.forEach(function (r) {
     var stale = r.stale === "True";
     var hole = '<span class="hole">&mdash;</span>';
-    function cell(v, digits, suffix) {
-      var n = num(v, digits);
-      return n === null ? hole : esc(n + (suffix || ""));
+    function cellF(field, digits, suffix, convert) {
+      var d = dispVal(r, field);
+      if (d.v === null) return hole;
+      var v = convert ? convert(d.v) : d.v;
+      return fillWrap(esc(v.toFixed(digits) + (suffix || "")), d.fill) + fillTag(d.fill);
     }
     var wind = "";
-    var ws = num(r.wind_speed_ms, 1);
-    if (ws === null) { wind = hole; }
+    var wsp = dispVal(r, "wind_speed_ms"), wdr = dispVal(r, "wind_dir_deg");
+    if (wsp.v === null) { wind = hole; }
     else {
-      var mph = (parseFloat(r.wind_speed_ms) * 2.23694).toFixed(0);
-      wind = esc(ws + " m/s (" + mph + " mph)" + compass(r.wind_dir_deg));
+      var mph = (wsp.v * 2.23694).toFixed(0);
+      wind = fillWrap(esc(wsp.v.toFixed(1) + " m/s (" + mph + " mph)" + (wdr.v === null ? "" : compass(wdr.v))), wsp.fill || wdr.fill) +
+        fillTag(wsp.fill || wdr.fill);
     }
     var dp = hole, trend = hole;
     var prev = prevRows[r.station_id];
@@ -510,32 +1144,55 @@ function render(latestRun, runList, rowsByRun) {
       else if (d <= -0.05) trend = '<span class="trend-dn">&#9660; falling</span>';
       else trend = '<span class="trend-flat">&rarr; steady</span>';
     }
+    /* Own-baseline deviation — real readings only, never fills. */
+    var ownHtml = hole;
+    var base = baselines[r.station_id] || {};
+    var ownParts = [];
+    if (pNow !== null && base.pressure_hpa !== null && base.pressure_hpa !== undefined) {
+      var odp = pNow - base.pressure_hpa;
+      ownParts.push('<span class="' + (odp >= 0.05 ? "dp-up" : (odp <= -0.05 ? "dp-dn" : "")) + '">P ' +
+        (odp >= 0 ? "+" : "−") + Math.abs(odp).toFixed(2) + ' hPa</span>');
+    }
+    var tNow = rawNum(r.temperature_f);
+    if (tNow !== null && base.temperature_f !== null && base.temperature_f !== undefined) {
+      var odt = tNow - base.temperature_f;
+      ownParts.push('<span>T ' + (odt >= 0 ? "+" : "−") + Math.abs(odt).toFixed(1) + '&deg;</span>');
+    }
+    if (ownParts.length) ownHtml = '<span class="owndelta">' + ownParts.join("<br>") + '</span>';
+
     var hist = history[r.station_id] || [];
-    var net = (hist.length > 1 && hist[0] !== null && hist[hist.length - 1] !== null)
-      ? hist[hist.length - 1] - hist[0] : 0;
+    var fV = null, lV = null;
+    hist.forEach(function (v) { if (v !== null) { if (fV === null) fV = v; lV = v; } });
+    var net = (fV !== null && lV !== null) ? lV - fV : 0;
     var spark = sparkline(hist, stale ? "#8a9aa8" : (net >= 0 ? "#ff9f43" : "#6cb8ff"));
 
-    html += '<tr' + (stale ? ' class="stale"' : '') + '>';
+    html += '<tr data-station="' + esc(r.station_id) + '"' + (stale ? ' class="stale"' : '') + '>';
     html += '<td class="station"><b>' + esc(CITY[r.station_id] || r.station_id) + '</b> ' +
       esc(r.station_id) + (stale ? ' <span class="badge STALE">STALE</span>' : '') + '</td>';
-    html += '<td>' + cell(r.pressure_hpa, 2, " hPa") + '</td>';
+    html += '<td>' + cellF("pressure_hpa", 2, " hPa") + '</td>';
     html += '<td>' + dp + '</td>';
     html += '<td>' + spark + '<br>' + trend + '</td>';
-    html += '<td>' + cell(r.temperature_f, 1, " °F") + '</td>';
-    html += '<td>' + (r.dewpoint_c === "" ? hole : esc((parseFloat(r.dewpoint_c) * 9 / 5 + 32).toFixed(1) + " °F")) + '</td>';
-    html += '<td>' + cell(r.relative_humidity_pct, 1, "%") + '</td>';
+    html += '<td>' + ownHtml + '</td>';
+    html += '<td>' + cellF("temperature_f", 1, " °F") + '</td>';
+    html += '<td>' + cellF("dewpoint_c", 1, " °F", function (c) { return c * 9 / 5 + 32; }) + '</td>';
+    html += '<td>' + cellF("relative_humidity_pct", 1, "%") + '</td>';
     html += '<td>' + wind + '</td>';
-    html += '<td>' + cell(r.v_sys, 4) + '</td>';
-    html += '<td>' + cell(r.ratio_z0, 2) + '</td>';
+    html += '<td>' + (num(r.v_sys, 4) === null ? hole : esc(num(r.v_sys, 4))) + '</td>';
+    html += '<td>' + (num(r.ratio_z0, 2) === null ? hole : esc(num(r.ratio_z0, 2))) + '</td>';
     html += '<td><span class="badge ' + esc(r.severity) + '">' + esc(r.severity) + '</span></td>';
     html += '<td>' + esc(r.state_code || "") + '</td>';
-    html += '<td>' + cell(r.obs_age_min, 0, " min") + '</td>';
+    html += '<td>' + (num(r.obs_age_min, 0) === null ? hole : esc(num(r.obs_age_min, 0) + " min")) + '</td>';
     html += '</tr>';
   });
   html += '</tbody></table></div>';
-  html += '<p class="note">Stale stations are shown as holes — blank where no fresh reading exists, never filled in. ' +
-    'A blank cell on a live station means the station&rsquo;s own report carried no value for that field. ' +
-    'The trend line under each station is its pressure across every run in the archive.</p>';
+  html += '<p class="note"><b>Own baseline</b> = the median of that station&rsquo;s readings across all ' + runList.length +
+    ' runs in this archive; &ldquo;Vs own baseline&rdquo; is the current real reading minus that median. Baselines, deviations, the state and the ribbon are computed from real observations only. ' +
+    'A dashed, tagged value is a display fill for a blank field on a live station — never an input to any read. ' +
+    'Stale stations are never filled; their blanks stay holes. Tap any row for the station&rsquo;s card.</p>';
+
+  /* ---- Station detail (requirement E) ---- */
+  html += '<h2>Station detail</h2>';
+  html += '<section class="detail" id="detail"><p class="note" style="margin:0">Tap a station row above, or a marker on the map, for its card — full-archive sparkline, observation age, and its own-baseline story in words.</p></section>';
 
   app.innerHTML = html;
 
@@ -543,11 +1200,26 @@ function render(latestRun, runList, rowsByRun) {
   if (agoEl && latestRunTs) agoEl.textContent = agoText(latestRunTs);
 
   var img = document.getElementById("cardimg");
-  img.onerror = function () {
-    var fig = document.getElementById("cardfig");
-    fig.innerHTML = '<p class="note">No dashboard card was archived for this run (' +
-      esc(cardPath) + ' not found). The table above is the read.</p>';
-  };
+  if (img) {
+    img.onerror = function () {
+      var fig = document.getElementById("cardfig");
+      fig.innerHTML = '<p class="note">No dashboard card was archived for this run (' +
+        esc(cardPath) + ' not found). The table above is the read.</p>';
+    };
+  }
+
+  var toggleBtns = document.querySelectorAll(".layertoggle button");
+  for (var i = 0; i < toggleBtns.length; i++) {
+    (function (btn) {
+      btn.addEventListener("click", function () { setMapLayer(btn.getAttribute("data-layer")); });
+    })(toggleBtns[i]);
+  }
+  var bodyRows = document.querySelectorAll("tbody tr[data-station]");
+  for (var j = 0; j < bodyRows.length; j++) {
+    (function (tr) {
+      tr.addEventListener("click", function () { showStationDetail(tr.getAttribute("data-station")); });
+    })(bodyRows[j]);
+  }
 
   initMap(rows);
 }
@@ -590,6 +1262,7 @@ loadData().catch(function (err) {
     'This page reads the live archive at <code>raw.githubusercontent.com/XTD-UI/West_Texas_Triad_weather_bot/main/data/station_reads.csv</code> (falling back to the copy beside it). ' +
     esc(err.message) + '</div>';
 });
+loadAlerts();
 
 /* Keep the freshness ticker honest while the page sits open. */
 setInterval(function () {
@@ -598,7 +1271,7 @@ setInterval(function () {
 }, 30000);
 
 /* Re-read the live files every five minutes; a new bot run lands on its own. */
-setInterval(function () { loadData().catch(function () {}); }, 300000);
+setInterval(function () { loadData().catch(function () {}); loadAlerts(); }, 300000);
 </script>
 </body>
 </html>
