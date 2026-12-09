@@ -26,7 +26,7 @@ jobs:
           DISCORD_WEBHOOK_URL: ${{ secrets.DISCORD_WEBHOOK_URL_2 }}
           DISCORD_WEBHOOK_URL_2: ${{ secrets.DISCORD_WEBHOOK_URL_2 }}
         run: |
-          python weather_BNBI_trigger.py --stations KROW,KCVS,KCNM,KHOB,KINK,KPVW,KLBB,KLUV,KSNK,KMAF --webhook-url "$DISCORD_WEBHOOK_URL"
+          python weather_BNBI_trigger.py --stations KROW,KCVS,KCNM,KHOB,KINK,KPVW,KLBB,KLUV,KSNK,KMAF,KAMA,KPPA,KCDS,KDYS,KBPG,KSJT,KPEQ,KFST --webhook-url "$DISCORD_WEBHOOK_URL"
 
       - name: Archive run data and card
         if: always()
