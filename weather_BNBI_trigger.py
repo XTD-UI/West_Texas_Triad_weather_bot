@@ -25,9 +25,11 @@ import json
 import re
 import argparse
 import csv
+import io
 import shutil
 from datetime import datetime, timedelta, timezone
 import urllib.request
+import urllib.parse
 import urllib.error
 import numpy as np
 
@@ -38,6 +40,23 @@ STALE_OBS_MINUTES = 45  # observation older than this flags the station STALE
 # to a hard 1,900-char budget (margin under the limit); format_discord_message
 # enforces it with a trim guard so an over-limit payload can never be sent.
 DISCORD_CONTENT_BUDGET = 1900
+
+# IEM ASOS mirror fallback (2026-12-09): when api.weather.gov's newest
+# served observation for a station is older than MIRROR_TRIGGER_MINUTES,
+# fetch_nws_station_data asks the IEM ASOS mirror of the same METAR stream
+# for the same station and adopts the mirror read only if its newest
+# observation is strictly newer (see _fetch_iem_mirror_read). Trigger
+# justification (STALE-SOURCE-CHARACTERIZATION-2026-12-09): 20 minutes is
+# less than half the 45-minute stale fence, so the mirror gets two of the
+# bot's 15-minute wakes to cure a lagging station before the fence can
+# cross; the API trailed the stream by ~20-47 minutes all evening on
+# 2026-12-09 (median mirror lead 40 minutes), so a >20-minute API age is
+# already inside the lag band, while a promptly served observation is
+# normally younger than 20 minutes at fetch and never triggers a request.
+MIRROR_TRIGGER_MINUTES = 20
+MIRROR_TIMEOUT_SECONDS = 8   # short: a hung mirror must not stall cadence
+MIRROR_MAX_OBS = 24          # series cap, matching the API fetch limit=24
+MIRROR_WINDOW_HOURS = 26     # IEM request window; newest 24 reports used
 
 # Hex-approximating mesoscale mesh: Roswell NM -> Lubbock TX -> Midland TX.
 # ~60-110 mi spacing. Stale stations are reported per-station but do not vote
@@ -413,12 +432,154 @@ class WeatherBNBITrigger:
         return message
 
 
+def _iem_float(row, key):
+    """Parse one IEM ASOS CSV field; 'M', '', and absent all mean missing."""
+    try:
+        v = row.get(key)
+        if v is None:
+            return None
+        v = str(v).strip()
+        if v in ("", "M"):
+            return None
+        return float(v)
+    except Exception:
+        return None
+
+
+def _iem_pressure_hpa(row):
+    """The bot's pressure derivation mapped onto IEM fields, same chain as
+    the api.weather.gov path: altimeter first — IEM `alti` (inHg) x 33.8639,
+    the established identity — then sea-level pressure (IEM `mslp`, already
+    in hPa; the API path's seaLevelPressure arrives in Pa and is divided by
+    100). The API path's third fallback (station barometricPressure) has no
+    IEM equivalent in this field set: a row with neither alti nor mslp
+    yields no pressure."""
+    p_val = None
+    alti = _iem_float(row, "alti")
+    if alti is not None:
+        p_val = alti * 33.8639
+    else:
+        p_val = _iem_float(row, "mslp")
+    if p_val is not None and not np.isnan(p_val) and 970.0 <= p_val <= 1050.0:
+        return float(p_val)
+    return None
+
+
+def _iem_latest_props(row, obs_dt):
+    """Synthesize an api.weather.gov-shaped properties dict for one IEM
+    observation, so every downstream consumer (the archiver's per-station
+    fields) reads a mirror read exactly as it reads an API read. All values
+    come from this single observation. IEM serves imperial units: tmpf/dwpf
+    in degF (converted to degC here, matching the API's degC values),
+    sknt/gust in knots (converted to m/s), relh in percent, drct in
+    degrees."""
+    def q(value, unit):
+        return {"value": value, "unitCode": unit}
+
+    tmpf = _iem_float(row, "tmpf")
+    dwpf = _iem_float(row, "dwpf")
+    relh = _iem_float(row, "relh")
+    drct = _iem_float(row, "drct")
+    sknt = _iem_float(row, "sknt")
+    return {
+        "timestamp": obs_dt.strftime("%Y-%m-%dT%H:%M:%S+00:00"),
+        "temperature": q(None if tmpf is None else (tmpf - 32.0) * 5.0 / 9.0,
+                         "wmoUnit:degC"),
+        "dewpoint": q(None if dwpf is None else (dwpf - 32.0) * 5.0 / 9.0,
+                      "wmoUnit:degC"),
+        "relativeHumidity": q(relh, "wmoUnit:percent"),
+        "windSpeed": q(None if sknt is None else sknt * 0.514444,
+                       "wmoUnit:m_s-1"),
+        "windDirection": q(drct, "wmoUnit:degree_(angle)"),
+    }
+
+
+def _fetch_iem_mirror_read(station_id, now_utc):
+    """One station's read from the IEM ASOS mirror of the same METAR
+    stream, shaped exactly like fetch_nws_station_data's return value:
+    (read_dict, newest_obs_dt), or None on ANY failure — timeout, HTTP
+    error, malformed payload, no rows, or a newest observation whose
+    pressure has no IEM equivalent. Never raises: the caller degrades to
+    the api.weather.gov read, so a mirror problem can never make a run
+    worse than the unpatched bot."""
+    try:
+        start = now_utc - timedelta(hours=MIRROR_WINDOW_HOURS)
+        params = [("station", station_id),
+                  ("data", "valid"), ("data", "tmpf"), ("data", "dwpf"),
+                  ("data", "relh"), ("data", "drct"), ("data", "sknt"),
+                  ("data", "gust"), ("data", "alti"), ("data", "mslp"),
+                  ("year1", str(start.year)), ("month1", str(start.month)),
+                  ("day1", str(start.day)), ("hour1", str(start.hour)),
+                  ("minute1", str(start.minute)),
+                  ("year2", str(now_utc.year)), ("month2", str(now_utc.month)),
+                  ("day2", str(now_utc.day)), ("hour2", str(now_utc.hour)),
+                  ("minute2", str(now_utc.minute)),
+                  ("tz", "Etc/UTC"), ("format", "onlycomma"),
+                  ("latlon", "no"), ("elev", "no"), ("missing", "M"),
+                  ("trace", "T"), ("direct", "no"),
+                  ("report_type", "1"), ("report_type", "2")]
+        url = ("https://mesonet.agron.iastate.edu/cgi-bin/request/asos.py?"
+               + urllib.parse.urlencode(params))
+        req = urllib.request.Request(
+            url,
+            headers={"User-Agent": "(WeatherBNBITriadMonitor/1.0, research-telemetry@bnbi.org)"})
+        with urllib.request.urlopen(req, timeout=MIRROR_TIMEOUT_SECONDS) as resp:
+            text = resp.read().decode("utf-8", errors="replace")
+        by_dt = {}
+        for row in csv.DictReader(io.StringIO(text)):
+            try:
+                obs_dt = datetime.strptime((row.get("valid") or "").strip(),
+                                           "%Y-%m-%d %H:%M").replace(tzinfo=timezone.utc)
+            except Exception:
+                continue
+            if obs_dt > now_utc + timedelta(minutes=2):
+                continue  # not yet real; cannot be the latest read
+            # Duplicate timestamps (report types 1+2 can overlap): keep
+            # the row that carries a pressure.
+            if obs_dt not in by_dt or (
+                    _iem_pressure_hpa(by_dt[obs_dt]) is None
+                    and _iem_pressure_hpa(row) is not None):
+                by_dt[obs_dt] = row
+        if not by_dt:
+            return None
+        times = sorted(by_dt)[-MIRROR_MAX_OBS:]
+        rows = [by_dt[t] for t in times]
+        newest_dt = times[-1]
+        if _iem_pressure_hpa(rows[-1]) is None:
+            # The newest mirror observation's pressure — the bot's primary
+            # variable — has no IEM equivalent. Degrade the whole station
+            # to the API read rather than mixing sources or times.
+            return None
+        pressures = []
+        max_gust = 0.0
+        for row in rows:
+            p_val = _iem_pressure_hpa(row)
+            if p_val is not None:
+                pressures.append(p_val)
+            gust_kt = _iem_float(row, "gust")
+            if gust_kt is not None:
+                gust_ms = gust_kt * 0.514444
+                if gust_ms > max_gust:
+                    max_gust = gust_ms
+        if not pressures:
+            return None
+        obs_age_min = (now_utc - newest_dt).total_seconds() / 60.0
+        read = {"pressures": pressures, "gust": max_gust,
+                "latest": _iem_latest_props(rows[-1], newest_dt),
+                "obs_age_min": obs_age_min}
+        return read, newest_dt
+    except Exception:
+        return None
+
+
 def fetch_nws_station_data(station_id, limit=24):
     url = f"https://api.weather.gov/stations/{station_id}/observations?limit={limit}"
     req = urllib.request.Request(
         url,
         headers={"User-Agent": "(WeatherBNBITriadMonitor/1.0, research-telemetry@bnbi.org)"}
     )
+    result = {"pressures": [], "gust": 0.0, "latest": {}}
+    api_obs_dt = None
     try:
         with urllib.request.urlopen(req, timeout=12) as response:
             data = json.loads(response.read().decode("utf-8"))
@@ -429,10 +590,10 @@ def fetch_nws_station_data(station_id, limit=24):
 
             for f in reversed(features):
                 props = f.get("properties") or {}
-                
+
                 baro = (props.get("barometricPressure") or {}).get("value")
                 slp = (props.get("seaLevelPressure") or {}).get("value")
-                
+
                 p_val = None
                 raw_msg = str(props.get("rawMessage") or "")
                 m_alt = re.search(r'\bA(\d{4})\b', raw_msg)
@@ -462,17 +623,47 @@ def fetch_nws_station_data(station_id, limit=24):
             try:
                 ts = latest_obs.get("timestamp")
                 if ts:
-                    obs_dt = datetime.fromisoformat(str(ts).replace("Z", "+00:00"))
-                    obs_age_min = (datetime.now(timezone.utc) - obs_dt).total_seconds() / 60.0
+                    api_obs_dt = datetime.fromisoformat(str(ts).replace("Z", "+00:00"))
+                    obs_age_min = (datetime.now(timezone.utc) - api_obs_dt).total_seconds() / 60.0
             except Exception:
+                api_obs_dt = None
                 obs_age_min = None
 
-            return {"pressures": pressures, "gust": max_gust, "latest": latest_obs,
-                    "obs_age_min": obs_age_min}
+            result = {"pressures": pressures, "gust": max_gust, "latest": latest_obs,
+                      "obs_age_min": obs_age_min}
     except Exception as e:
         print(f"[!] Warning: Failed fetching NOAA observations for {station_id}: {e}")
-        return {"pressures": [], "gust": 0.0, "latest": {}}
+        result = {"pressures": [], "gust": 0.0, "latest": {}}
+        api_obs_dt = None
 
+    # --- IEM ASOS mirror fallback (2026-12-09) ---------------------------
+    # api.weather.gov's serve lag — not station silence — manufactured
+    # most stale flags (STALE-SOURCE-CHARACTERIZATION-2026-12-09). When
+    # the API's newest served observation is older than
+    # MIRROR_TRIGGER_MINUTES (or the API served nothing at all), ask the
+    # IEM mirror of the same METAR stream for the same station; adopt the
+    # mirror read only if its newest observation is strictly newer. One
+    # read, one source: a mirror read replaces the API read whole, never
+    # field-by-field. Any mirror failure degrades silently to the API
+    # read above — the fallback can never break the run.
+    try:
+        now_utc = datetime.now(timezone.utc)
+        api_age_min = (None if api_obs_dt is None
+                       else (now_utc - api_obs_dt).total_seconds() / 60.0)
+        if api_obs_dt is None or api_age_min > MIRROR_TRIGGER_MINUTES:
+            mirror = _fetch_iem_mirror_read(station_id, now_utc)
+            if mirror is not None:
+                mirror_read, mirror_obs_dt = mirror
+                if api_obs_dt is None or mirror_obs_dt > api_obs_dt:
+                    api_str = (api_obs_dt.strftime("%Y-%m-%dT%H:%M:%SZ")
+                               if api_obs_dt is not None else "none")
+                    print(f"[+] {station_id}: IEM ASOS mirror supplied the read "
+                          f"(mirror obs {mirror_obs_dt.strftime('%Y-%m-%dT%H:%M:%SZ')} "
+                          f"newer than api.weather.gov obs {api_str})")
+                    return mirror_read
+    except Exception:
+        pass  # the fallback can never break the run
+    return result
 
 # ---------------------------------------------------------------------------
 # Field dashboard (redesign, 2026-11-26): state sentence + deviation map +
