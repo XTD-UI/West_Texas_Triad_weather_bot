@@ -34,6 +34,11 @@ import numpy as np
 DEFAULT_TRIAD = ["KROW", "KLBB", "KMAF"]
 STALE_OBS_MINUTES = 45  # observation older than this flags the station STALE
 
+# Discord rejects message content over 2,000 characters. The card is built
+# to a hard 1,900-char budget (margin under the limit); format_discord_message
+# enforces it with a trim guard so an over-limit payload can never be sent.
+DISCORD_CONTENT_BUDGET = 1900
+
 # Hex-approximating mesoscale mesh: Roswell NM -> Lubbock TX -> Midland TX.
 # ~60-110 mi spacing. Stale stations are reported per-station but do not vote
 # in the mesh network aggregates (same rule as the Kilauea tri-modality bot).
@@ -336,21 +341,24 @@ class WeatherBNBITrigger:
         grad = triad_result["p_gradient_hpa"]
         div = triad_result["v_divergence"]
 
-        lines = [f"**AUTOMATED ATMOSPHERIC BNBI TRIAD MONITOR ({t_str} UTC)**"]
+        # Compact card (Discord length fix, 2026-12-09): Discord rejects
+        # content over 2,000 chars, and the 19-station mesh pushed the old
+        # layout past it (workflow runs #1632/#1633, HTTP 400). Same read,
+        # tighter lines — state/severity first, one compact line per
+        # station, count-only Feed Health — plus the hard budget guard at
+        # the bottom so an over-limit card can never be built again.
+        head = [f"**AUTOMATED ATMOSPHERIC BNBI TRIAD MONITOR ({t_str} UTC)**"]
         if field_sentence:
-            lines.append(f"**{field_sentence}** (triad median ΔP {field_tendency:+.1f} hPa / 3 h)")
-        lines.extend([
+            head.append(f"**{field_sentence}** (triad median ΔP {field_tendency:+.1f} hPa / 3 h)")
+        head.extend([
             "```text",
-            f"Regional Status     : {status}",
-            f"Triad Network V_net : {v_net:+.4f} (Bounded [-1, +1]) | V_dot: {v_dot:+.4f}",
-            f"Triad Network M_net : {m_net:.4f}",
-            f"Precursor Ratio R_Z0: {r_peak:.2f}x Baseline (Alert Floor: 2.2x)",
-            f"Spatial Gradient ΔP : {grad:.2f} hPa (Max Triad Delta)",
-            f"Directional Spread  : {div:.4f} (V Divergence)",
-            "-------------------------------------------------------------",
+            f"Status: {status}",
+            f"V_net {v_net:+.4f} | M_net {m_net:.4f} | V_dot {v_dot:+.4f}",
+            f"R_Z0 peak {r_peak:.2f}x (alert floor 2.2x) | ΔP spread {grad:.2f} hPa | V div {div:.4f}",
             "STATION BREAKDOWN:"
         ])
 
+        station_lines = []
         for st_id, info in triad_result["stations"].items():
             m = info["metrics"]
             st = info["state"]
@@ -358,37 +366,51 @@ class WeatherBNBITrigger:
             gust_str = f" G:{info['gust_ms']:.1f}" if info["gust_ms"] > 0 else ""
             age = info.get("obs_age_min")
             if info.get("stale"):
-                age_str = f" | STALE {age:.0f}m"
+                age_str = f" STALE {age:.0f}m"
             elif age is not None:
-                age_str = f" | {age:.0f}m"
+                age_str = f" {age:.0f}m"
             else:
                 age_str = ""
-            # single-line per station: 19-station mesh must stay under Discord's 2000-char limit
-            lines.append(
-                f"[{st_id}] {code} | P:{m['p_current']:.1f} V:{m['v_sys']:+.3f} "
+            station_lines.append(
+                f"[{st_id}] {code} P:{m['p_current']:.1f} V:{m['v_sys']:+.3f} "
                 f"M:{m['m_sys']:.2f} R:{m['ratio_z0']:.1f}x{gust_str}{age_str}"
             )
+
+        tail = []
         stale_ids = [s for s, i in triad_result["stations"].items() if i.get("stale")]
         if stale_ids:
-            # Count only, never the ID list: stale stations are already marked
-            # STALE on their own lines above, and the ID list is what pushed
-            # 19-station cards over Discord's 2000-char limit (Tod, 2026-12-09).
-            lines.append(
-                f"Feed Health       : {len(stale_ids)} stations STALE "
+            # Count only, never the ID list: stale stations are already
+            # marked STALE on their own lines above. (Tod's settled rule:
+            # the card is the alert — real reads, STALE tags, count-only
+            # Feed Health; estimates stay on the Uniserve page only.)
+            tail.append(
+                f"Feed Health: {len(stale_ids)} stations STALE "
                 f"(>{STALE_OBS_MINUTES}m; not voting)"
             )
-
-        lines.append(
-            f"Mesh Vote         : {triad_result.get('n_live', '?')}/{triad_result.get('n_total', '?')} stations live (stale excluded from network vote)"
-        )
-        lines.extend([
-            "-------------------------------------------------------------",
-            f"Baseline Noise (Z0) : {self.z0_baseline:.2f} hPa (Diurnal Tide Floor)",
-            "Data Feed           : Live NOAA NWS api.weather.gov",
-            "Host Platform       : GitHub Actions (Continuous Cron 24/7)",
+        tail.extend([
+            f"Mesh Vote: {triad_result.get('n_live', '?')}/{triad_result.get('n_total', '?')} live (stale excluded from vote)",
+            f"Baseline Z0: {self.z0_baseline:.2f} hPa (Diurnal Tide Floor)",
+            "Data Feed: Live NOAA NWS api.weather.gov (GitHub Actions)",
             "```"
         ])
-        return "\n".join(lines)
+
+        def assemble(kept_lines, omitted):
+            lines = head + list(kept_lines)
+            if omitted:
+                lines.append(f"+{omitted} more stations (full breakdown: Uniserve page)")
+            return "\n".join(lines + tail)
+
+        # Hard budget guard: if the full card still exceeds the budget,
+        # drop station lines from the END of the station section — the
+        # state header and the tail never give — and replace them with an
+        # explicit count line. A card that already fits is returned
+        # exactly as built; the guard never alters a fitting card.
+        message = assemble(station_lines, 0)
+        kept = len(station_lines)
+        while len(message) > DISCORD_CONTENT_BUDGET and kept > 0:
+            kept -= 1
+            message = assemble(station_lines[:kept], len(station_lines) - kept)
+        return message
 
 
 def fetch_nws_station_data(station_id, limit=24):
