@@ -27,6 +27,7 @@ import argparse
 import csv
 import io
 import shutil
+import time
 from datetime import datetime, timedelta, timezone
 import urllib.request
 import urllib.parse
@@ -54,7 +55,21 @@ DISCORD_CONTENT_BUDGET = 1900
 # already inside the lag band, while a promptly served observation is
 # normally younger than 20 minutes at fetch and never triggers a request.
 MIRROR_TRIGGER_MINUTES = 20
-MIRROR_TIMEOUT_SECONDS = 8   # short: a hung mirror must not stall cadence
+# Reliability revision (2026-12-10): v1 fetched the mirror one station
+# at a time — up to 19 sequential requests, 8-second timeout, no retry,
+# every failure swallowed silently. Live in GitHub Actions roughly
+# three quarters of those fetches failed invisibly, so the stale count
+# barely moved (STALE-RESIDUAL-CHARACTERIZATION-2026-12-10). The fetch
+# is now ONE multi-station bulk request for every triggered station,
+# retried once with backoff, and every failure prints a log line
+# naming the affected stations. Timeout: the full 19-station, 26-hour
+# bulk response measured 1.48 s / 188 KB, so 20 s is >13x headroom for
+# a slower egress; worst case (two timeouts + backoff) adds ~43 s to a
+# run on a 15-minute cadence. Window: 26 hours covers the newest 24
+# reports even for the slowest (hourly) stations — 24 hourly reports
+# span 24 hours — matching what v1's per-station request asked for.
+MIRROR_TIMEOUT_SECONDS = 20
+MIRROR_RETRY_BACKOFF_SECONDS = 3
 MIRROR_MAX_OBS = 24          # series cap, matching the API fetch limit=24
 MIRROR_WINDOW_HOURS = 26     # IEM request window; newest 24 reports used
 
@@ -494,85 +509,187 @@ def _iem_latest_props(row, obs_dt):
     }
 
 
-def _fetch_iem_mirror_read(station_id, now_utc):
-    """One station's read from the IEM ASOS mirror of the same METAR
-    stream, shaped exactly like fetch_nws_station_data's return value:
-    (read_dict, newest_obs_dt), or None on ANY failure — timeout, HTTP
-    error, malformed payload, no rows, or a newest observation whose
-    pressure has no IEM equivalent. Never raises: the caller degrades to
-    the api.weather.gov read, so a mirror problem can never make a run
-    worse than the unpatched bot."""
-    try:
-        start = now_utc - timedelta(hours=MIRROR_WINDOW_HOURS)
-        params = [("station", station_id),
-                  ("data", "valid"), ("data", "tmpf"), ("data", "dwpf"),
-                  ("data", "relh"), ("data", "drct"), ("data", "sknt"),
-                  ("data", "gust"), ("data", "alti"), ("data", "mslp"),
-                  ("year1", str(start.year)), ("month1", str(start.month)),
-                  ("day1", str(start.day)), ("hour1", str(start.hour)),
-                  ("minute1", str(start.minute)),
-                  ("year2", str(now_utc.year)), ("month2", str(now_utc.month)),
-                  ("day2", str(now_utc.day)), ("hour2", str(now_utc.hour)),
-                  ("minute2", str(now_utc.minute)),
-                  ("tz", "Etc/UTC"), ("format", "onlycomma"),
-                  ("latlon", "no"), ("elev", "no"), ("missing", "M"),
-                  ("trace", "T"), ("direct", "no"),
-                  ("report_type", "1"), ("report_type", "2")]
-        url = ("https://mesonet.agron.iastate.edu/cgi-bin/request/asos.py?"
-               + urllib.parse.urlencode(params))
-        req = urllib.request.Request(
-            url,
-            headers={"User-Agent": "(WeatherBNBITriadMonitor/1.0, research-telemetry@bnbi.org)"})
-        with urllib.request.urlopen(req, timeout=MIRROR_TIMEOUT_SECONDS) as resp:
-            text = resp.read().decode("utf-8", errors="replace")
-        by_dt = {}
-        for row in csv.DictReader(io.StringIO(text)):
-            try:
-                obs_dt = datetime.strptime((row.get("valid") or "").strip(),
-                                           "%Y-%m-%d %H:%M").replace(tzinfo=timezone.utc)
-            except Exception:
-                continue
-            if obs_dt > now_utc + timedelta(minutes=2):
-                continue  # not yet real; cannot be the latest read
-            # Duplicate timestamps (report types 1+2 can overlap): keep
-            # the row that carries a pressure.
-            if obs_dt not in by_dt or (
-                    _iem_pressure_hpa(by_dt[obs_dt]) is None
-                    and _iem_pressure_hpa(row) is not None):
-                by_dt[obs_dt] = row
-        if not by_dt:
-            return None
-        times = sorted(by_dt)[-MIRROR_MAX_OBS:]
-        rows = [by_dt[t] for t in times]
-        newest_dt = times[-1]
-        if _iem_pressure_hpa(rows[-1]) is None:
-            # The newest mirror observation's pressure — the bot's primary
-            # variable — has no IEM equivalent. Degrade the whole station
-            # to the API read rather than mixing sources or times.
-            return None
-        pressures = []
-        max_gust = 0.0
-        for row in rows:
-            p_val = _iem_pressure_hpa(row)
-            if p_val is not None:
-                pressures.append(p_val)
-            gust_kt = _iem_float(row, "gust")
-            if gust_kt is not None:
-                gust_ms = gust_kt * 0.514444
-                if gust_ms > max_gust:
-                    max_gust = gust_ms
-        if not pressures:
-            return None
-        obs_age_min = (now_utc - newest_dt).total_seconds() / 60.0
-        read = {"pressures": pressures, "gust": max_gust,
-                "latest": _iem_latest_props(rows[-1], newest_dt),
-                "obs_age_min": obs_age_min}
-        return read, newest_dt
-    except Exception:
-        return None
+def _build_iem_mirror_read(by_dt, now_utc):
+    """Build one station's mirror read from its parsed IEM rows
+    ({obs_dt: row}), shaped exactly like the api.weather.gov read.
+    Returns ((read_dict, newest_obs_dt), None) on success or
+    (None, reason) when no usable read exists — the caller logs the
+    reason, so a missing mirror read is never invisible."""
+    if not by_dt:
+        return None, "no mirror rows in the request window"
+    times = sorted(by_dt)[-MIRROR_MAX_OBS:]
+    rows = [by_dt[t] for t in times]
+    newest_dt = times[-1]
+    if _iem_pressure_hpa(rows[-1]) is None:
+        # The newest mirror observation's pressure — the bot's primary
+        # variable — has no IEM equivalent. Degrade the whole station
+        # to the API read rather than mixing sources or times.
+        return None, ("newest mirror observation "
+                      f"{newest_dt.strftime('%Y-%m-%dT%H:%M:%SZ')} has no "
+                      "pressure equivalent (alti/mslp missing)")
+    pressures = []
+    max_gust = 0.0
+    for row in rows:
+        p_val = _iem_pressure_hpa(row)
+        if p_val is not None:
+            pressures.append(p_val)
+        gust_kt = _iem_float(row, "gust")
+        if gust_kt is not None:
+            gust_ms = gust_kt * 0.514444
+            if gust_ms > max_gust:
+                max_gust = gust_ms
+    if not pressures:
+        return None, "no usable pressure values in mirror rows"
+    obs_age_min = (now_utc - newest_dt).total_seconds() / 60.0
+    read = {"pressures": pressures, "gust": max_gust,
+            "latest": _iem_latest_props(rows[-1], newest_dt),
+            "obs_age_min": obs_age_min}
+    return (read, newest_dt), None
 
 
-def fetch_nws_station_data(station_id, limit=24):
+def _fetch_iem_mirror_reads(station_ids, now_utc):
+    """Mirror reads for every station in station_ids from ONE
+    multi-station IEM ASOS request (2026-12-10 reliability revision).
+
+    v1 issued one sequential request per triggered station with an
+    8-second timeout, no retry, and every failure swallowed silently;
+    live in GitHub Actions roughly three quarters of those fetches
+    failed invisibly, while the identical code succeeded 57/57 from a
+    quiet network (STALE-RESIDUAL-CHARACTERIZATION-2026-12-10). One
+    bulk request removes the sequential burst, one retry with backoff
+    absorbs a dropped response, and every failure prints a log line
+    naming the affected stations and the exception — "no mirror
+    errors" is never again true merely by construction.
+
+    Returns {station_id: (read_dict, newest_obs_dt) or None}. Never
+    raises: a None entry degrades that station to its api.weather.gov
+    read, so a mirror problem can never make a run worse than the
+    unpatched bot — but it is no longer silent about it."""
+    station_ids = list(station_ids)
+    if not station_ids:
+        return {}
+    start = now_utc - timedelta(hours=MIRROR_WINDOW_HOURS)
+    params = [("station", sid) for sid in station_ids]
+    params += [("data", "valid"), ("data", "tmpf"), ("data", "dwpf"),
+               ("data", "relh"), ("data", "drct"), ("data", "sknt"),
+               ("data", "gust"), ("data", "alti"), ("data", "mslp"),
+               ("year1", str(start.year)), ("month1", str(start.month)),
+               ("day1", str(start.day)), ("hour1", str(start.hour)),
+               ("minute1", str(start.minute)),
+               ("year2", str(now_utc.year)), ("month2", str(now_utc.month)),
+               ("day2", str(now_utc.day)), ("hour2", str(now_utc.hour)),
+               ("minute2", str(now_utc.minute)),
+               ("tz", "Etc/UTC"), ("format", "onlycomma"),
+               ("latlon", "no"), ("elev", "no"), ("missing", "M"),
+               ("trace", "T"), ("direct", "no"),
+               ("report_type", "1"), ("report_type", "2")]
+    url = ("https://mesonet.agron.iastate.edu/cgi-bin/request/asos.py?"
+           + urllib.parse.urlencode(params))
+    # IEM may label rows with or without the leading K (KMAF vs MAF);
+    # map either form back to the requested station id.
+    key_for = {}
+    for sid in station_ids:
+        key_for[sid] = sid
+        if sid.startswith("K") and len(sid) == 4:
+            key_for.setdefault(sid[1:], sid)
+    text = None
+    for attempt in (1, 2):
+        try:
+            req = urllib.request.Request(
+                url,
+                headers={"User-Agent": "(WeatherBNBITriadMonitor/1.0, research-telemetry@bnbi.org)"})
+            with urllib.request.urlopen(req, timeout=MIRROR_TIMEOUT_SECONDS) as resp:
+                text = resp.read().decode("utf-8", errors="replace")
+            lines = text.splitlines()
+            header = lines[0] if lines else ""
+            if "station" not in header or "valid" not in header:
+                raise ValueError(
+                    f"malformed IEM response (header: {header[:80]!r})")
+            break
+        except Exception as e:
+            text = None
+            detail = f"{type(e).__name__}: {e}"
+            if attempt == 1:
+                print(f"[!] IEM ASOS mirror bulk fetch failed for "
+                      f"{', '.join(station_ids)} (attempt 1/2): {detail} — "
+                      f"retrying in {MIRROR_RETRY_BACKOFF_SECONDS}s")
+                time.sleep(MIRROR_RETRY_BACKOFF_SECONDS)
+            else:
+                print(f"[!] IEM ASOS mirror bulk fetch failed for "
+                      f"{', '.join(station_ids)} (attempt 2/2): {detail} — "
+                      f"keeping api.weather.gov reads for these stations")
+    if text is None:
+        return {sid: None for sid in station_ids}
+    rows_by_station = {sid: {} for sid in station_ids}
+    for row in csv.DictReader(io.StringIO(text)):
+        sid = key_for.get((row.get("station") or "").strip().upper())
+        if sid is None:
+            continue
+        try:
+            obs_dt = datetime.strptime((row.get("valid") or "").strip(),
+                                       "%Y-%m-%d %H:%M").replace(tzinfo=timezone.utc)
+        except Exception:
+            continue
+        if obs_dt > now_utc + timedelta(minutes=2):
+            continue  # not yet real; cannot be the latest read
+        by_dt = rows_by_station[sid]
+        # Duplicate timestamps (report types 1+2 can overlap): keep
+        # the row that carries a pressure.
+        if obs_dt not in by_dt or (
+                _iem_pressure_hpa(by_dt[obs_dt]) is None
+                and _iem_pressure_hpa(row) is not None):
+            by_dt[obs_dt] = row
+    reads = {}
+    for sid in station_ids:
+        entry, reason = _build_iem_mirror_read(rows_by_station[sid], now_utc)
+        if entry is None:
+            print(f"[!] {sid}: IEM ASOS mirror returned no usable read "
+                  f"({reason}); keeping api.weather.gov read")
+        reads[sid] = entry
+    usable = sum(1 for entry in reads.values() if entry is not None)
+    print(f"[+] IEM ASOS mirror: one bulk request for "
+          f"{len(station_ids)} station(s), {usable} usable read(s)")
+    return reads
+
+
+def _adopt_mirror_read(station_id, api_result, api_obs_dt, mirror):
+    """Strictly-newer, whole-read adoption — unchanged from v1: a
+    mirror read replaces the API read whole, never field-by-field,
+    and only when its newest observation is strictly newer. The
+    provenance line is v1's, verbatim; a checked-but-not-newer mirror
+    now also leaves a line, so a future residual can tell fetch
+    failure from mirror lag in the log alone."""
+    if mirror is None:
+        return api_result
+    mirror_read, mirror_obs_dt = mirror
+    api_str = (api_obs_dt.strftime("%Y-%m-%dT%H:%M:%SZ")
+               if api_obs_dt is not None else "none")
+    if api_obs_dt is None or mirror_obs_dt > api_obs_dt:
+        print(f"[+] {station_id}: IEM ASOS mirror supplied the read "
+              f"(mirror obs {mirror_obs_dt.strftime('%Y-%m-%dT%H:%M:%SZ')} "
+              f"newer than api.weather.gov obs {api_str})")
+        return mirror_read
+    print(f"[+] {station_id}: IEM ASOS mirror checked — newest mirror obs "
+          f"{mirror_obs_dt.strftime('%Y-%m-%dT%H:%M:%SZ')} not newer than "
+          f"api.weather.gov obs {api_str}; keeping api.weather.gov read")
+    return api_result
+
+
+def _mirror_triggered(api_obs_dt, now_utc):
+    """Trigger rule, unchanged from v1: consult the mirror when the
+    API's newest served observation is older than
+    MIRROR_TRIGGER_MINUTES, or the API served nothing at all."""
+    if api_obs_dt is None:
+        return True
+    return (now_utc - api_obs_dt).total_seconds() / 60.0 > MIRROR_TRIGGER_MINUTES
+
+
+def _fetch_api_station_data(station_id, limit=24):
+    """One station's read from api.weather.gov (the bot's primary
+    source), exactly as the unpatched bot fetched it. Returns
+    (result, api_obs_dt): api_obs_dt is the newest served
+    observation's timestamp, or None if the API served nothing
+    usable."""
     url = f"https://api.weather.gov/stations/{station_id}/observations?limit={limit}"
     req = urllib.request.Request(
         url,
@@ -635,35 +752,53 @@ def fetch_nws_station_data(station_id, limit=24):
         print(f"[!] Warning: Failed fetching NOAA observations for {station_id}: {e}")
         result = {"pressures": [], "gust": 0.0, "latest": {}}
         api_obs_dt = None
+    return result, api_obs_dt
 
-    # --- IEM ASOS mirror fallback (2026-12-09) ---------------------------
-    # api.weather.gov's serve lag — not station silence — manufactured
-    # most stale flags (STALE-SOURCE-CHARACTERIZATION-2026-12-09). When
-    # the API's newest served observation is older than
-    # MIRROR_TRIGGER_MINUTES (or the API served nothing at all), ask the
-    # IEM mirror of the same METAR stream for the same station; adopt the
-    # mirror read only if its newest observation is strictly newer. One
-    # read, one source: a mirror read replaces the API read whole, never
-    # field-by-field. Any mirror failure degrades silently to the API
-    # read above — the fallback can never break the run.
+
+def fetch_nws_station_data(station_id, limit=24):
+    """One station's read: api.weather.gov first, IEM ASOS mirror
+    fallback when the API copy is older than MIRROR_TRIGGER_MINUTES
+    (or absent), adopted only if strictly newer. Any mirror failure
+    degrades to the API read — logged, never silent, never fatal."""
+    result, api_obs_dt = _fetch_api_station_data(station_id, limit=limit)
     try:
         now_utc = datetime.now(timezone.utc)
-        api_age_min = (None if api_obs_dt is None
-                       else (now_utc - api_obs_dt).total_seconds() / 60.0)
-        if api_obs_dt is None or api_age_min > MIRROR_TRIGGER_MINUTES:
-            mirror = _fetch_iem_mirror_read(station_id, now_utc)
-            if mirror is not None:
-                mirror_read, mirror_obs_dt = mirror
-                if api_obs_dt is None or mirror_obs_dt > api_obs_dt:
-                    api_str = (api_obs_dt.strftime("%Y-%m-%dT%H:%M:%SZ")
-                               if api_obs_dt is not None else "none")
-                    print(f"[+] {station_id}: IEM ASOS mirror supplied the read "
-                          f"(mirror obs {mirror_obs_dt.strftime('%Y-%m-%dT%H:%M:%SZ')} "
-                          f"newer than api.weather.gov obs {api_str})")
-                    return mirror_read
-    except Exception:
-        pass  # the fallback can never break the run
+        if _mirror_triggered(api_obs_dt, now_utc):
+            mirror = _fetch_iem_mirror_reads([station_id], now_utc).get(station_id)
+            result = _adopt_mirror_read(station_id, result, api_obs_dt, mirror)
+    except Exception as e:
+        # The fallback can never break the run — but after the
+        # 2026-12-10 reliability revision it is never silent either.
+        print(f"[!] {station_id}: IEM ASOS mirror fallback failed "
+              f"({type(e).__name__}: {e}); keeping api.weather.gov read")
     return result
+
+
+def fetch_all_station_data(station_list):
+    """Every station's read for one run. API reads are fetched per
+    station as before; then ONE bulk IEM ASOS mirror request covers
+    every station whose API copy triggered the fallback (none
+    triggered, no request at all), and adoption is strictly-newer,
+    whole-read, per station — the v1 rule, on a reliable fetch."""
+    station_data = {}
+    api_obs_dts = {}
+    for st in station_list:
+        print(f"[+] Fetching NOAA telemetry for {st}...")
+        station_data[st], api_obs_dts[st] = _fetch_api_station_data(st)
+    try:
+        now_utc = datetime.now(timezone.utc)
+        triggered = [st for st in station_list
+                     if _mirror_triggered(api_obs_dts[st], now_utc)]
+        if triggered:
+            mirrors = _fetch_iem_mirror_reads(triggered, now_utc)
+            for st in triggered:
+                station_data[st] = _adopt_mirror_read(
+                    st, station_data[st], api_obs_dts[st], mirrors.get(st))
+    except Exception as e:
+        print(f"[!] IEM ASOS mirror fallback failed "
+              f"({type(e).__name__}: {e}); keeping api.weather.gov reads")
+    return station_data
+
 
 # ---------------------------------------------------------------------------
 # Field dashboard (redesign, 2026-11-26): state sentence + deviation map +
@@ -1556,10 +1691,7 @@ def main():
     station_list = [s.strip().upper() for s in args.stations.split(",") if s.strip()]
     print(f"[+] Initializing BNBI Triad Monitor across: {', '.join(station_list)}")
 
-    station_data = {}
-    for st in station_list:
-        print(f"[+] Fetching NOAA telemetry for {st}...")
-        station_data[st] = fetch_nws_station_data(st)
+    station_data = fetch_all_station_data(station_list)
 
     monitor = WeatherBNBITrigger()
     triad_result = monitor.evaluate_triad(station_data)
