@@ -251,6 +251,30 @@
     table { font-size: 13px; }
     #map { height: 300px; }
   }
+
+  /* Temperature-first header (2026-12-13): the plain human answer first. */
+  .temphead {
+    border: 1px solid var(--line); border-left: 6px solid var(--amber);
+    background: var(--panel); border-radius: 10px;
+    padding: 16px 18px; margin: 0 0 14px;
+    display: flex; flex-wrap: wrap; align-items: center; gap: 6px 26px;
+  }
+  .temphead .bigtemp { font-size: 64px; font-weight: 800; line-height: 1; color: var(--amber); }
+  .temphead .bigtemp .unit { font-size: 30px; font-weight: 700; }
+  .temphead .where { font-size: 18px; font-weight: 700; }
+  .temphead .where .sub2 { display: block; font-size: 13px; font-weight: 400; color: var(--muted); margin-top: 2px; }
+  .temphead .facts { font-size: 15px; line-height: 1.55; }
+  .temphead .facts b { color: var(--muted); font-weight: 600; font-size: 12px; text-transform: uppercase; letter-spacing: .4px; margin-right: 5px; }
+  .stationtemp { font-size: 17px; font-weight: 800; color: var(--amber); margin-top: 2px; }
+  tr.stale .stationtemp { color: var(--grey); }
+  .temptip {
+    background: rgba(15,20,26,.88); color: #ffc93c; border: 1px solid var(--line);
+    border-radius: 6px; font-size: 12px; font-weight: 800; padding: 1px 5px;
+    box-shadow: none;
+  }
+  .temptip::before { display: none; }
+  .temptip.staletip { color: #8a9aa8; }
+  @media (max-width: 640px) { .temphead .bigtemp { font-size: 48px; } }
 </style>
 </head>
 <body>
@@ -931,6 +955,12 @@ function drawMarkers(rows) {
       radius: radius, color: color, weight: 2,
       fillColor: color, fillOpacity: stale ? 0.25 : 0.65
     }).addTo(markerLayer).bindPopup(pop);
+    if (t !== null) {
+      marker.bindTooltip(Math.round(t) + "&deg;" + (stale ? " stale" : ""), {
+        permanent: true, direction: "top", offset: [0, -radius],
+        className: "temptip" + (stale ? " staletip" : "")
+      });
+    }
     marker.on("click", function () { showStationDetail(r.station_id); });
   });
   if (legend) {
@@ -1167,6 +1197,111 @@ function loadAlerts() {
   }).catch(function () { box.innerHTML = ""; });
 }
 
+/* ------------------------------------------------------------------ *
+ * Temperature-first header (2026-12-13). Display only: real reads
+ * headline, stale reads keep their badge and age, estimates stay
+ * tagged and never headline as observations. Home station: KROW
+ * (Roswell) — first station in the bot's own order, Tod's home area.
+ * ------------------------------------------------------------------ */
+var HOME_STATION = "KROW";
+
+function feelsLikeF(tF, rhPct, windMs) {
+  if (tF === null) return null;
+  var mph = (windMs === null || windMs === undefined) ? null : windMs * 2.23694;
+  if (tF <= 50 && mph !== null && mph > 3) {
+    var v = Math.pow(mph, 0.16);
+    return { v: 35.74 + 0.6215 * tF - 35.75 * v + 0.4275 * tF * v, kind: "wind chill" };
+  }
+  if (tF >= 80 && rhPct !== null && rhPct !== undefined) {
+    var T = tF, R = rhPct;
+    var hi = -42.379 + 2.04901523 * T + 10.14333127 * R - 0.22475541 * T * R
+      - 0.00683783 * T * T - 0.05481717 * R * R + 0.00122874 * T * T * R
+      + 0.00085282 * T * R * R - 0.00000199 * T * T * R * R;
+    return { v: hi, kind: "heat index" };
+  }
+  return null;
+}
+
+function denverDateKey(iso) {
+  var d = new Date(iso);
+  if (isNaN(d.getTime())) return null;
+  return d.toLocaleDateString("en-CA", { timeZone: "America/Denver" });
+}
+
+function tempHeaderHTML(rows, runList, rowsByRun, latestRun, staleEstimates) {
+  var home = null;
+  rows.forEach(function (r) { if (r.station_id === HOME_STATION) home = r; });
+  if (!home) return "";
+  var stale = home.stale === "True";
+  var t = rawNum(home.temperature_f);
+  var city = CITY[HOME_STATION] || HOME_STATION;
+
+  var big, note = "";
+  if (t !== null) {
+    big = Math.round(t) + '<span class="unit">&deg;F</span>';
+    if (stale) {
+      var age = rawNum(home.obs_age_min);
+      note = ' <span class="badge STALE">STALE</span>' +
+        (age !== null ? ' last report ' + Math.round(age) + ' min old, not voting' : '');
+    }
+  } else if (staleEstimates && staleEstimates[HOME_STATION] && staleEstimates[HOME_STATION].temperature_f) {
+    var e = staleEstimates[HOME_STATION].temperature_f;
+    big = '<span class="hole">&mdash;</span>';
+    note = ' no temperature in the last report; current estimate ' +
+      staleEstWrap(esc(Math.round(e.value) + " °F"), e) + staleEstTag(e) +
+      ' — not an observation';
+  } else {
+    big = '<span class="hole">&mdash;</span>';
+    note = ' no temperature reported this run';
+  }
+
+  var facts = [];
+  var fl = stale ? null : feelsLikeF(t, rawNum(home.relative_humidity_pct), rawNum(home.wind_speed_ms));
+  if (fl && Math.abs(fl.v - t) >= 1) {
+    facts.push('<div><b>Feels like</b>' + Math.round(fl.v) + '&deg;F (' + fl.kind + ')</div>');
+  }
+  /* Today's high/low at home from archive reads (real observations,
+     deduped by observation time; labeled as archive-so-far). */
+  var todayKey = denverDateKey(latestRun);
+  var seen = {}, vals = [];
+  runList.forEach(function (ts) {
+    rowsByRun[ts].forEach(function (r) {
+      if (r.station_id !== HOME_STATION) return;
+      var v = rawNum(r.temperature_f);
+      if (v === null) return;
+      var key = r.obs_ts_utc || ts;
+      if (seen[key]) return;
+      if (denverDateKey(r.obs_ts_utc || ts) !== todayKey) return;
+      seen[key] = true; vals.push(v);
+    });
+  });
+  if (vals.length >= 2) {
+    facts.push('<div><b>Today so far</b>high ' + Math.round(Math.max.apply(null, vals)) +
+      '&deg; &middot; low ' + Math.round(Math.min.apply(null, vals)) +
+      '&deg; <span class="note">(archive reads)</span></div>');
+  }
+  var liveTemps = rows.filter(function (r) { return r.stale !== "True"; })
+    .map(function (r) { return rawNum(r.temperature_f); })
+    .filter(function (v) { return v !== null; });
+  if (liveTemps.length) {
+    facts.push('<div><b>Across the mesh</b>' + Math.round(Math.min.apply(null, liveTemps)) +
+      '&deg; to ' + Math.round(Math.max.apply(null, liveTemps)) + '&deg;F at ' +
+      liveTemps.length + ' live station' + (liveTemps.length === 1 ? '' : 's') + '</div>');
+  }
+  var windMs = rawNum(home.wind_speed_ms), windDir = rawNum(home.wind_dir_deg);
+  if (!stale && windMs !== null) {
+    facts.push('<div><b>Wind</b>' + Math.round(windMs * 2.23694) + ' mph' +
+      (windDir !== null ? ' ' + compass(windDir) : '') + '</div>');
+  }
+
+  return '<section class="temphead fadein" aria-label="Current temperature">' +
+    '<div class="bigtemp">' + big + '</div>' +
+    '<div class="where">' + esc(city) + ' ' + esc(HOME_STATION) + note +
+    '<span class="sub2">What temperature is it? This is the latest bot run&rsquo;s real read.</span></div>' +
+    (facts.length ? '<div class="facts">' + facts.join("") + '</div>' : '') +
+    '</section>';
+}
+
 function render(latestRun, runList, rowsByRun) {
   var rows = rowsByRun[latestRun];
   var status = triadStatus(rows);
@@ -1195,6 +1330,8 @@ function render(latestRun, runList, rowsByRun) {
   var cardPath = LIVE_BASE + "cards/" + runDate + "/" + runClock + ".png";
 
   var html = "";
+  /* ---- Temperature-first header (2026-12-13) ---- */
+  html += tempHeaderHTML(rows, runList, rowsByRun, latestRun, staleEstimates);
   /* ---- Hero (requirement A) ---- */
   html += '<section class="status st-' + status + (streak.flipped ? ' flipped' : '') + ' fadein">';
   html += '<div class="word">' + esc(status) +
@@ -1347,8 +1484,10 @@ function render(latestRun, runList, rowsByRun) {
     var spark = sparkline(hist, stale ? "#8a9aa8" : (net >= 0 ? "#ff9f43" : "#6cb8ff"));
 
     html += '<tr data-station="' + esc(r.station_id) + '"' + (stale ? ' class="stale"' : '') + '>';
+    var stTemp = rawNum(r.temperature_f);
     html += '<td class="station"><b>' + esc(CITY[r.station_id] || r.station_id) + '</b> ' +
-      esc(r.station_id) + (stale ? ' <span class="badge STALE">STALE</span>' : '') + '</td>';
+      esc(r.station_id) + (stale ? ' <span class="badge STALE">STALE</span>' : '') +
+      '<div class="stationtemp">' + (stTemp === null ? '&mdash;' : Math.round(stTemp) + '&deg;F') + '</div></td>';
     html += '<td>' + cellF("pressure_hpa", 2, " hPa") + '</td>';
     html += '<td>' + dp + '</td>';
     html += '<td>' + spark + '<br>' + trend + '</td>';
