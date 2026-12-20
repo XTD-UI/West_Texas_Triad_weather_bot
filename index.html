@@ -120,10 +120,16 @@
   }
   figure.card figcaption { color: var(--muted); font-size: 13px; margin-top: 6px; }
   h2 { font-size: 18px; margin: 24px 0 8px; }
-  /* State ribbon: one segment per bot run, colored by that run's triad state. */
-  .ribbon { display: flex; gap: 2px; height: 26px; margin: 10px 0 6px; }
-  .ribbon .seg { flex: 1 1 0; min-width: 3px; border-radius: 3px; }
-  .ribbon .seg.now { outline: 2px solid var(--ink); outline-offset: 1px; }
+  /* State ribbon: one segment per bot run, colored by that run's triad state.
+     Grid columns shrink to a 2px floor, then wrap to another row, so the
+     ribbon stays inside its box however large the archive grows. */
+  .ribbon {
+    display: grid; gap: 1px; margin: 10px 0 6px;
+    grid-template-columns: repeat(auto-fit, minmax(2px, 1fr));
+    grid-auto-rows: 22px;
+  }
+  .ribbon .seg { min-width: 0; border-radius: 1px; }
+  .ribbon .seg.now { outline: 2px solid var(--ink); outline-offset: 1px; position: relative; z-index: 1; }
   .ribbonwrap {
     border: 1px solid var(--line); background: var(--panel);
     border-radius: 10px; padding: 12px 14px 10px;
@@ -250,6 +256,7 @@
     .status .briefing { font-size: 15px; }
     table { font-size: 13px; }
     #map { height: 300px; }
+    .ribbon { grid-auto-rows: 16px; }
   }
 
   /* Temperature-first header (2026-12-13): the plain human answer first. */
