@@ -282,6 +282,42 @@
   .temptip::before { display: none; }
   .temptip.staletip { color: #8a9aa8; }
   @media (max-width: 640px) { .temphead .bigtemp { font-size: 48px; } }
+
+  /* Wind map + BNSTO simulation (2026-12-24): display only.
+     Wind interpolation between stations is a labeled estimate; BNSTO is
+     simulation, not a forecast. Both stay inside the page box at any width. */
+  .windbox, .bnstobox {
+    border: 1px solid var(--line); background: var(--panel);
+    border-radius: 10px; padding: 14px; margin: 10px 0 4px; max-width: 100%;
+  }
+  .windbox canvas { display: block; width: 100%; max-width: 100%; height: auto; border-radius: 8px; background: #101922; touch-action: manipulation; }
+  .windfence, .bnstofence {
+    border-left: 4px solid var(--amber); padding: 8px 12px;
+    background: rgba(255,201,60,.06); border-radius: 0 8px 8px 0;
+    font-size: 14px; margin: 10px 0; overflow-wrap: break-word;
+  }
+  .windcontrols { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; margin-top: 10px; }
+  .windcontrols button {
+    background: var(--panel2); color: var(--ink); border: 1px solid var(--line);
+    border-radius: 8px; padding: 8px 16px; font-size: 15px; cursor: pointer;
+  }
+  .windlegend { display: flex; align-items: center; gap: 6px; color: var(--muted); font-size: 12px; flex-wrap: wrap; }
+  .windgrad { width: 130px; max-width: 40vw; height: 10px; border-radius: 5px;
+    background: linear-gradient(90deg,#3a6ea5,#39d5e8,#5fd68a,#ffc93c,#ff9f43,#ff5a5a); }
+  #winddetail { margin-top: 10px; font-size: 15px; min-height: 44px; overflow-wrap: break-word; }
+  #winddetail b { color: var(--cyan); }
+  .simbadge {
+    display: inline-block; background: rgba(255,201,60,.15); color: var(--amber);
+    padding: 3px 10px; border-radius: 999px; font-size: 12px; font-weight: 800; letter-spacing: .5px;
+  }
+  .bnstosub { color: var(--muted); font-size: 13px; margin-top: 6px; overflow-wrap: break-word; }
+  .rotors { display: flex; gap: 10px; margin: 14px 0; flex-wrap: wrap; }
+  .rotor { flex: 1 1 140px; min-width: 0; background: #0d1626; border: 1px solid var(--line);
+    border-radius: 10px; padding: 10px; text-align: center; overflow-wrap: break-word; }
+  .rotor b { font-size: 22px; display: block; }
+  .rotor span { color: var(--muted); font-size: 11px; letter-spacing: .08em; }
+  .bnstobox svg { width: 100%; max-width: 100%; height: auto; display: block; }
+  .bnstofence { font-size: 12.5px; color: #f0c987; }
 </style>
 </head>
 <body>
@@ -1309,6 +1345,368 @@ function tempHeaderHTML(rows, runList, rowsByRun, latestRun, staleEstimates) {
     '</section>';
 }
 
+/* ===== Wind map + BNSTO simulation panel (2026-12-24, Tod's word) =====
+   Display only. Wind: station markers/arrows are real reads from the
+   latest archive run (same fetched archive as the rest of the page);
+   flow between stations is inverse-distance interpolation, labeled
+   ESTIMATE, built from live stations only — stale/missing stations are
+   named holes, greyed, and never enter the field. Particle pace is
+   linear in wind speed.
+   BNSTO (Baseline-Normalized State-Transition Operator): current state
+   computed live client-side from the fetched archive (HR-6b form:
+   s = median |pressure deviation from field median| over the scored
+   ten, tau = 0.338639 hPa; archive runs are irregularly spaced, not
+   the bench's hourly slices — stated on the panel). Forward paths are
+   simulated from the bench transition matrix (derivation record
+   2026-10-30 to 2026-12-09, bench 2026-12-23). SIMULATION, NOT A
+   FORECAST: PREDICT has no verdict; benefit NOT DEMONSTRATED. */
+var windRAF = null;
+
+function windStations(rows) {
+  return STATIONS.map(function (s) {
+    var r = null;
+    rows.forEach(function (x) { if (x.station_id === s[0]) r = x; });
+    var spd = r ? rawNum(r.wind_speed_ms) : null;
+    var dir = r ? rawNum(r.wind_dir_deg) : null;
+    var gust = r ? rawNum(r.wind_gust_ms) : null;
+    var stale = !r || r.stale === "True";
+    var hole = !r || spd === null || dir === null;
+    var th = (dir === null ? 0 : dir) * Math.PI / 180;
+    return {
+      id: s[0], city: s[1], lat: s[2], lon: s[3],
+      spd_ms: spd, dir_deg: dir,
+      gust_ms: (gust !== null && gust > 0) ? gust : null,
+      age_min: r ? rawNum(r.obs_age_min) : null,
+      obs: r ? (r.obs_ts_utc || "") : "",
+      stale: stale, hole: hole,
+      u: hole ? 0 : -spd * Math.sin(th),
+      v: hole ? 0 : -spd * Math.cos(th)
+    };
+  });
+}
+
+function windField(sts, lat, lon) {
+  var cosL = Math.cos(33 * Math.PI / 180), nx = 0, ny = 0, den = 0;
+  for (var i = 0; i < sts.length; i++) {
+    var s = sts[i];
+    if (s.stale || s.hole) continue;
+    var dx = (lon - s.lon) * 111 * cosL, dy = (lat - s.lat) * 111;
+    var d2 = dx * dx + dy * dy;
+    if (d2 < 1e-9) return [s.u, s.v];
+    var w = 1 / d2; nx += w * s.u; ny += w * s.v; den += w;
+  }
+  return den ? [nx / den, ny / den] : null;
+}
+
+function windColor(mph) {
+  var stops = [[0,[58,110,165]],[6,[57,213,232]],[12,[95,214,138]],
+               [17,[255,201,60]],[22,[255,159,67]],[28,[255,90,90]]];
+  for (var i = 1; i < stops.length; i++) {
+    if (mph <= stops[i][0]) {
+      var a = stops[i-1], b = stops[i], f = (mph - a[0]) / (b[0] - a[0]);
+      return "rgb(" + a[1].map(function (c, j) {
+        return Math.round(c + (b[1][j] - c) * f);
+      }).join(",") + ")";
+    }
+  }
+  return "rgb(255,90,90)";
+}
+
+function windSectionHTML(rows, latestRun) {
+  var sts = windStations(rows);
+  var live = sts.filter(function (s) { return !s.stale && !s.hole; });
+  var holes = sts.filter(function (s) { return s.stale || s.hole; });
+  var ageMs = Date.now() - new Date(latestRun).getTime();
+  var html = '<h2>Wind map — direction and speed across the mesh</h2>';
+  html += '<div class="windbox fadein">';
+  html += '<div>Bot run <b>' + esc(fmtTime(latestRun)) + '</b> &middot; ' +
+    '<span class="ago">' + esc(agoText(new Date(latestRun).getTime())) + '</span>' +
+    (ageMs > 3 * 3600000 ? ' <span class="badge STALE">STALE RUN</span>' : '') +
+    ' &middot; ' + live.length + ' of ' + sts.length + ' stations live in the field</div>';
+  html += '<div class="windfence"><b>How to read this:</b> station markers and arrows are ' +
+    '<b>real reads</b>. The flowing lines between stations are an <b>ESTIMATE</b> — ' +
+    'inverse-distance interpolation of the live station winds, showing the field&rsquo;s shape, ' +
+    'not measured wind at every point. Particle pace is proportional to wind speed: ' +
+    'a windy day streaks fast, a calm day drifts. Estimates never vote in any read.</div>';
+  if (live.length < 3) {
+    html += '<p class="note"><b>Wind map hole:</b> only ' + live.length +
+      ' live station wind read(s) this run — too few to draw the field honestly. ' +
+      'Nothing is filled. The station table below is the read.</p>';
+  } else {
+    html += '<canvas id="windcv" width="920" height="640" aria-label="Animated wind streamlines over the station mesh"></canvas>';
+    html += '<div class="windcontrols"><button id="windplay" type="button">Pause</button>' +
+      '<div class="windlegend"><span>calm</span><div class="windgrad"></div><span>25+ mph</span>' +
+      '<span>&middot; particle pace + color = speed</span></div></div>';
+    html += '<div id="winddetail">Tap a station marker for its exact read. Arrows point where ' +
+      'the wind blows <i>toward</i>; directions named in words are where it blows <i>from</i>, ' +
+      'as stations report.</div>';
+  }
+  html += '<p class="note">' + (holes.length
+    ? '<b>Named holes, never filled:</b> ' + holes.map(function (s) {
+        return esc(s.id + " " + s.city) + (s.hole ? " (no wind read)" : " (stale)");
+      }).join(", ") + '. Greyed on the map; excluded from the interpolated field.'
+    : 'No holes this run: all 19 stations reported live wind. Nothing was filled.') +
+    ' Interpolation: inverse-distance weighting (power 2) on wind vector components (u/v), ' +
+    'so direction wraps correctly; at a live station&rsquo;s own location the field equals ' +
+    'that station&rsquo;s read exactly. Calm stations (0 mph) contribute a zero vector.</p>';
+  html += '</div>';
+  return html;
+}
+
+function initWindMap(rows) {
+  var cv = document.getElementById("windcv");
+  if (!cv) return;
+  var sts = windStations(rows);
+  var ctx = cv.getContext("2d"), W = cv.width, H = cv.height;
+  var lats = sts.map(function (s) { return s.lat; });
+  var lons = sts.map(function (s) { return s.lon; });
+  var lat0 = Math.min.apply(null, lats) - 0.7, lat1 = Math.max.apply(null, lats) + 0.7;
+  var lon0 = Math.min.apply(null, lons) - 0.7, lon1 = Math.max.apply(null, lons) + 0.7;
+  function X(lon) { return (lon - lon0) / (lon1 - lon0) * W; }
+  function Y(lat) { return H - (lat - lat0) / (lat1 - lat0) * H; }
+  function lonAt(x) { return lon0 + x / W * (lon1 - lon0); }
+  function latAt(y) { return lat0 + (H - y) / H * (lat1 - lat0); }
+  sts.forEach(function (s) { s.x = X(s.lon); s.y = Y(s.lat); });
+  var MPH = 2.23694;
+  function drawStations() {
+    sts.forEach(function (s) {
+      var grey = s.stale || s.hole;
+      var mph = s.spd_ms === null ? null : s.spd_ms * MPH;
+      ctx.fillStyle = grey ? "#8a9aa8" : "#e8eef2";
+      ctx.beginPath(); ctx.arc(s.x, s.y, 4, 0, 7); ctx.fill();
+      if (!grey && mph !== null && mph >= 0.5) {
+        var th = Math.atan2(-s.v, s.u);
+        var L = 16 + Math.min(mph, 25) * 0.9;
+        var ex = s.x + Math.cos(th) * L, ey = s.y + Math.sin(th) * L;
+        ctx.strokeStyle = windColor(mph); ctx.lineWidth = 2.4;
+        ctx.beginPath(); ctx.moveTo(s.x, s.y); ctx.lineTo(ex, ey); ctx.stroke();
+        ctx.beginPath(); ctx.moveTo(ex, ey);
+        ctx.lineTo(ex - Math.cos(th - 0.45) * 8, ey - Math.sin(th - 0.45) * 8);
+        ctx.lineTo(ex - Math.cos(th + 0.45) * 8, ey - Math.sin(th + 0.45) * 8);
+        ctx.closePath(); ctx.fillStyle = ctx.strokeStyle; ctx.fill();
+      }
+      ctx.font = "600 12px -apple-system,Segoe UI,Roboto,sans-serif";
+      ctx.fillStyle = grey ? "#8a9aa8" : "#cfe0ea";
+      ctx.fillText(s.id + (mph === null ? " —" : " " + Math.round(mph)), s.x + 8, s.y - 7);
+    });
+  }
+  function base() {
+    ctx.fillStyle = "#101922"; ctx.fillRect(0, 0, W, H);
+    ctx.strokeStyle = "rgba(44,58,70,0.55)"; ctx.lineWidth = 1;
+    for (var lon = Math.ceil(lon0); lon <= lon1; lon++) {
+      ctx.beginPath(); ctx.moveTo(X(lon), 0); ctx.lineTo(X(lon), H); ctx.stroke();
+    }
+    for (var lat = Math.ceil(lat0); lat <= lat1; lat++) {
+      ctx.beginPath(); ctx.moveTo(0, Y(lat)); ctx.lineTo(W, Y(lat)); ctx.stroke();
+    }
+    ctx.fillStyle = "#9fb0bd"; ctx.font = "700 15px sans-serif";
+    ctx.fillText("N ↑", W - 44, 24);
+  }
+  var P = [];
+  function spawn(p) {
+    p.x = Math.random() * W; p.y = Math.random() * H;
+    p.age = 0; p.life = 60 + Math.random() * 140; return p;
+  }
+  for (var i = 0; i < 900; i++) P.push(spawn({ age: Math.random() * 100 }));
+  var playing = true;
+  function frame() {
+    ctx.fillStyle = "rgba(16,25,34,0.16)"; ctx.fillRect(0, 0, W, H);
+    ctx.lineWidth = 1.4; ctx.lineCap = "round";
+    for (var j = 0; j < P.length; j++) {
+      var p = P[j];
+      var f = windField(sts, latAt(p.y), lonAt(p.x));
+      if (!f) break;
+      var u = f[0], v = f[1];
+      var mph = Math.sqrt(u * u + v * v) * MPH;
+      /* Particle pace linear in wind speed: displacement per frame is
+         proportional to (u, v) itself — twice the mph, twice as fast. */
+      var scale = 0.55 * 2.2;
+      var nx = p.x + u * scale * (W / 920), ny = p.y - v * scale * (H / 640);
+      ctx.strokeStyle = windColor(mph); ctx.globalAlpha = 0.75;
+      ctx.beginPath(); ctx.moveTo(p.x, p.y); ctx.lineTo(nx, ny); ctx.stroke();
+      p.x = nx; p.y = ny; p.age++;
+      if (p.age > p.life || p.x < 0 || p.x > W || p.y < 0 || p.y > H) spawn(p);
+    }
+    ctx.globalAlpha = 1; drawStations();
+    if (playing) windRAF = requestAnimationFrame(frame);
+  }
+  if (windRAF) cancelAnimationFrame(windRAF);
+  base(); frame();
+  var btn = document.getElementById("windplay");
+  if (btn) btn.onclick = function () {
+    playing = !playing;
+    this.textContent = playing ? "Pause" : "Play";
+    if (playing) { base(); frame(); }
+    else if (windRAF) cancelAnimationFrame(windRAF);
+  };
+  cv.addEventListener("click", function (e) {
+    var r = cv.getBoundingClientRect();
+    var x = (e.clientX - r.left) * W / r.width;
+    var y = (e.clientY - r.top) * H / r.height;
+    var best = null, bd = 1e18;
+    sts.forEach(function (s) {
+      var d = (s.x - x) * (s.x - x) + (s.y - y) * (s.y - y);
+      if (d < bd) { bd = d; best = s; }
+    });
+    var el = document.getElementById("winddetail");
+    if (!best || bd >= 60 * 60 || !el) return;
+    var mph = best.spd_ms === null ? null : best.spd_ms * MPH;
+    el.innerHTML = "<b>" + esc(best.id + " " + best.city) + "</b> — " +
+      (best.hole ? "no wind read this run (named hole, nothing filled)."
+        : "wind from <b>" + (mph < 0.5 ? "calm"
+            : esc(compass(best.dir_deg).trim() + " (" + Math.round(best.dir_deg) + "°)")) +
+          "</b> at <b>" + mph.toFixed(1) + " mph</b>" +
+          (best.gust_ms ? " gusting <b>" + (best.gust_ms * MPH).toFixed(1) + " mph</b>" : "") +
+          (best.obs ? " &middot; obs " + esc(best.obs.replace("T", " ").slice(0, 16)) + " UTC" : "") +
+          (best.age_min !== null ? ", " + Math.round(best.age_min) + " min old at run" : "") +
+          (best.stale ? " &middot; <b>STALE</b> — last report, not in the field" : "") +
+          ". Real read, not interpolated.");
+  });
+}
+
+/* BNSTO bench constants (derivation, 2026-12-23 bench): HR-6b tau and
+   the 1 h tier transition matrix from the 2026-10-30 to 2026-12-09
+   record (979 transitions, +0.5 smoothing as benched). */
+var BNSTO_TAU = 0.3386390000000574;
+var BNSTO_TEN = ["KROW","KCVS","KCNM","KHOB","KINK","KPVW","KLBB","KLUV","KSNK","KMAF"];
+var BNSTO_TM = [[0.7805,0.2087,0.0109],[0.2467,0.5835,0.1699],[0.0325,0.2321,0.7354]];
+var BNSTO_TIERS = ["QUIET", "ELEVATED", "DISTURBED+"];
+
+function bnstState(rows) {
+  var press = {};
+  rows.forEach(function (r) {
+    if (r.stale === "True") return;
+    var p = rawNum(r.pressure_hpa);
+    if (p !== null) press[r.station_id] = p;
+  });
+  var ten = BNSTO_TEN.filter(function (id) { return press[id] !== undefined; });
+  if (ten.length < 6) return null;
+  var med = median(Object.keys(press).map(function (k) { return press[k]; }));
+  var s = median(ten.map(function (id) { return Math.abs(press[id] - med); }));
+  var ratio = s / BNSTO_TAU;
+  return { s: s, ratio: ratio, nTen: ten.length,
+           tier: ratio <= 1 ? 0 : (ratio <= 2 ? 1 : 2) };
+}
+
+function bnstSimulate(tier, paths) {
+  /* Deterministic seeded RNG so the panel is stable between re-reads;
+     counts of simulated paths, exactly as the bench framed it. */
+  var seed = 20261224;
+  function rnd() {
+    seed |= 0; seed = seed + 0x6D2B79F5 | 0;
+    var t = Math.imul(seed ^ seed >>> 15, 1 | seed);
+    t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t;
+    return ((t ^ t >>> 14) >>> 0) / 4294967296;
+  }
+  var counts = [];
+  for (var h = 0; h <= 24; h++) counts.push([0, 0, 0]);
+  for (var p = 0; p < paths; p++) {
+    var t = tier;
+    counts[0][t]++;
+    for (var step = 1; step <= 24; step++) {
+      var r = rnd(), row = BNSTO_TM[t];
+      t = r < row[0] ? 0 : (r < row[0] + row[1] ? 1 : 2);
+      counts[step][t]++;
+    }
+  }
+  return counts.map(function (c, h) {
+    return { h: h, frac: c.map(function (n) { return n / paths; }),
+             pDisturbed: (c[1] + c[2]) / paths };
+  });
+}
+
+function bnstSectionHTML(runList, rowsByRun, latestRun) {
+  var html = '<h2>BNSTO simulation — state transitions, counted forward</h2>';
+  html += '<div class="bnstobox fadein">';
+  html += '<span class="simbadge">SIMULATION — NOT A FORECAST</span>';
+  html += '<div class="bnstosub"><b>BNSTO</b> — Baseline-Normalized State-Transition ' +
+    'Operator, working in the background of this page. Current state is computed live ' +
+    'from the latest archive run; forward paths are simulated from the bench transition ' +
+    'record. Precursors carry percent chances; simulation counts forward runs.</div>';
+  var cur = bnstState(rowsByRun[latestRun]);
+  if (!cur) {
+    html += '<p class="note"><b>BNSTO hole:</b> fewer than 6 of the scored ten stations ' +
+      'reported live pressure this run, so no state is computed. Nothing is filled or ' +
+      'carried over from an older run.</p>';
+  } else {
+    /* Dwell + velocity from the archive run series (irregular spacing,
+       stated; bench slices were hourly). */
+    var states = runList.map(function (ts) {
+      return { ts: ts, st: bnstState(rowsByRun[ts]) };
+    });
+    var dwellRuns = 1, dwellSince = latestRun;
+    for (var i = states.length - 2; i >= 0; i--) {
+      if (!states[i].st || states[i].st.tier !== cur.tier) break;
+      dwellRuns++; dwellSince = states[i].ts;
+    }
+    var vel = null, velH = null, target = new Date(latestRun).getTime() - 3 * 3600000;
+    var bestGap = 1e18;
+    states.forEach(function (x) {
+      if (!x.st || x.ts === latestRun) return;
+      var gap = Math.abs(new Date(x.ts).getTime() - target);
+      if (gap < bestGap) { bestGap = gap; vel = cur.ratio - x.st.ratio;
+        velH = (new Date(latestRun).getTime() - new Date(x.ts).getTime()) / 3600000; }
+    });
+    var sim = bnstSimulate(cur.tier, 1000);
+    var at = function (h) { return sim[h]; };
+    html += '<div class="rotors">' +
+      '<div class="rotor"><span>OFFSET · STATE (LIVE)</span><b>' + BNSTO_TIERS[cur.tier] +
+      '</b>s = ' + cur.ratio.toFixed(1) + ' τ &middot; dwell ' + dwellRuns +
+      ' run' + (dwellRuns === 1 ? '' : 's') + '</div>' +
+      '<div class="rotor"><span>VELOCITY</span><b>' +
+      (vel === null ? '—' : (vel >= 0 ? '+' : '') + vel.toFixed(1) + ' τ') +
+      '</b>' + (vel === null ? 'no earlier run' :
+        'signature drift vs run ~' + velH.toFixed(1) + ' h ago') + '</div>' +
+      '<div class="rotor"><span>TRANSITION · +6H</span><b>' +
+      Math.round(at(6).pDisturbed * 100) + '%</b>of 1,000 simulated paths disturbed</div>' +
+      '</div>';
+    /* Fan: P(disturbed) by hour, with the 50% line. */
+    var W = 720, H = 220, P = 34;
+    var X = function (h) { return P + h / 24 * (W - 2 * P); };
+    var Y = function (v) { return H - P - v * (H - 2 * P); };
+    var svg = '<svg viewBox="0 0 ' + W + ' ' + H + '" role="img" ' +
+      'aria-label="Simulated share of paths disturbed by hour">';
+    [0, 0.25, 0.5, 0.75, 1].forEach(function (v) {
+      svg += '<line x1="' + P + '" x2="' + (W - P) + '" y1="' + Y(v) + '" y2="' + Y(v) +
+        '" stroke="#24334a"/><text x="2" y="' + (Y(v) + 4) +
+        '" fill="#9fb2c8" font-size="11">' + Math.round(v * 100) + '%</text>';
+    });
+    svg += '<line x1="' + P + '" x2="' + (W - P) + '" y1="' + Y(0.5) + '" y2="' + Y(0.5) +
+      '" stroke="#f0c987" stroke-dasharray="5 4"/>';
+    svg += '<polyline fill="none" stroke="#6db3f2" stroke-width="2.5" points="' +
+      sim.map(function (f) { return X(f.h).toFixed(1) + ',' + Y(f.pDisturbed).toFixed(1); }).join(' ') + '"/>';
+    [0, 3, 6, 12, 24].forEach(function (h) {
+      svg += '<text x="' + (X(h) - 8) + '" y="' + (H - 8) +
+        '" fill="#9fb2c8" font-size="11">+' + h + 'h</text>';
+    });
+    svg += '</svg>';
+    html += svg;
+    html += '<div class="tablewrap"><table><thead><tr><th>Horizon</th>' +
+      '<th>Paths disturbed</th><th>QUIET / ELEV / DIST+</th></tr></thead><tbody>';
+    [3, 6, 12, 24].forEach(function (h) {
+      var f = at(h);
+      html += '<tr><td>+' + h + ' h</td><td>' + Math.round(f.pDisturbed * 100) + '%</td><td>' +
+        f.frac.map(function (v) { return Math.round(v * 100); }).join(' / ') + '%</td></tr>';
+    });
+    html += '</tbody></table></div>';
+    html += '<p class="note">Live state from run ' + esc(fmtTime(latestRun)) +
+      ' (' + esc(agoText(new Date(latestRun).getTime())) + '), ' + cur.nTen +
+      ' of the scored ten reporting; dwell in place since the ' + esc(fmtTime(dwellSince)) +
+      ' run. Archive runs are irregularly spaced, so dwell counts runs, not hours — ' +
+      'the bench record was hourly slices. States are sticky and the field mostly walks ' +
+      'through ELEVATED; starting-state memory mostly washes out by +12 h toward the ' +
+      'record base rate (~57% disturbed).</p>';
+  }
+  html += '<div class="bnstofence">Playground derivation only. PREDICT P2-W1 has no verdict — ' +
+    'PR rulings pending; no forecast claim is made here. Transition record: bench ' +
+    '2026-12-23 on the 2026-10-30 to 2026-12-09 record (980 classifiable hourly slices). ' +
+    'Velocity + dwell did not earn its seat on that bench — tier-only read slightly better; ' +
+    'they are shown as readouts, not inputs. Benefit over modern comparators ' +
+    '<b>NOT DEMONSTRATED</b> (Track A: AR(1) won outright, 2026-12-22). Holes carried as holes.</div>';
+  html += '</div>';
+  return html;
+}
+
 function render(latestRun, runList, rowsByRun) {
   var rows = rowsByRun[latestRun];
   var status = triadStatus(rows);
@@ -1399,6 +1797,12 @@ function render(latestRun, runList, rowsByRun) {
   });
   html += '</ul><p class="note" style="margin-top:4px">One segment per bot run, oldest at the left; the outlined segment is the latest run. ' +
     'This is the MAP layer: how long each state held, and when the field flipped.</p></div>';
+
+  /* ---- Wind map + BNSTO simulation (2026-12-24) ---- */
+  try { html += windSectionHTML(rows, latestRun); }
+  catch (e) { html += '<h2>Wind map</h2><div class="windbox"><p class="note"><b>Wind map hole:</b> ' + esc(e.message) + ' — the rest of this page is unaffected.</p></div>'; }
+  try { html += bnstSectionHTML(runList, rowsByRun, latestRun); }
+  catch (e) { html += '<h2>BNSTO simulation</h2><div class="bnstobox"><p class="note"><b>BNSTO hole:</b> ' + esc(e.message) + ' — the rest of this page is unaffected.</p></div>'; }
 
   /* ---- Map (requirements C verdict + F layers) ---- */
   html += '<h2>Station map — deviation from the field</h2>';
@@ -1578,6 +1982,7 @@ function render(latestRun, runList, rowsByRun) {
   }
 
   initMap(rows);
+  try { initWindMap(rows); } catch (e) { /* wind hole already named in section */ }
 }
 
 function loadData() {
