@@ -376,6 +376,23 @@
     border-radius: 6px; margin-top: 5px; overflow: hidden; }
   .confbar .fill { position: absolute; left: 0; top: 0; bottom: 0; border-radius: 6px; }
   .confrow .cnote { color: var(--muted); font-size: 13px; margin-top: 4px; }
+  /* ---- Lattice volume panel (2026-12-24) ---- */
+  .volbox { background: var(--panel, #111a2e); border: 1px solid var(--line, #26354f); border-radius: 14px; padding: 14px; margin: 10px 0 18px; }
+  .volhead { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; justify-content: space-between; }
+  .volbadge { display: inline-block; padding: 2px 9px; border-radius: 999px; border: 1px solid var(--line, #26354f); font-size: 12.5px; color: var(--mut, #93a4bd); }
+  .volbadge.model { color: var(--cyan, #7cc4ff); border-color: var(--cyan, #7cc4ff); }
+  .volbadge.stale { color: #ffb454; border-color: #ffb454; }
+  .volbadge.very { color: #ff7a7a; border-color: #ff7a7a; }
+  .volbox button { background: #18263f; color: inherit; border: 1px solid var(--line, #26354f); border-radius: 8px; padding: 6px 12px; cursor: pointer; }
+  .volbox button[aria-pressed="true"] { border-color: var(--cyan, #7cc4ff); color: var(--cyan, #7cc4ff); }
+  .volscroll { overflow-x: auto; margin-top: 12px; }
+  .volgrid { border-collapse: separate; border-spacing: 3px; min-width: 980px; width: 100%; }
+  .volgrid th, .volgrid td { text-align: center; border-radius: 7px; padding: 6px 4px; font-size: 12.5px; white-space: nowrap; }
+  .volgrid th { color: var(--mut, #93a4bd); font-weight: 600; cursor: pointer; }
+  .volgrid th.sel { color: var(--cyan, #7cc4ff); outline: 1px solid var(--cyan, #7cc4ff); }
+  .volgrid td.lvl { color: var(--mut, #93a4bd); text-align: right; padding-right: 10px; }
+  .volgrid td .w { display: block; font-size: 10.5px; opacity: .85; }
+  .volgrid td.hole { background: repeating-linear-gradient(45deg,#16203a,#16203a 5px,#101a2e 5px,#101a2e 10px); color: var(--mut, #93a4bd); }
 </style>
 </head>
 <body>
@@ -2558,6 +2575,174 @@ function initNewSections(rows, runList, rowsByRun, latestRun, status) {
   fillNewSections();
   loadNWS();
 }
+
+/* ---- Lattice volume panel + HRRR agreement leg (2026-12-24) ----
+   Data: data/volume-latest.json built by the volume-build GitHub Action
+   (HRRR analysis f00, 19x7). Model air, labeled. Holes named, never
+   filled. Fetch failure or missing file = named hole; rest of page
+   unaffected. Insertion-only: nav chip and section are added at render
+   time; the agreement HRRR leg replaces its named-hole row only when
+   volume data is present. */
+var VOL_CACHE = null, VOL_FETCHING = false, VOL_UNIT = "F", VOL_SEL = "KROW";
+function volTemp(c) { return VOL_UNIT === "F" ? Math.round(c * 9 / 5 + 32) + "°" : c.toFixed(1) + "°"; }
+function volColor(c) {
+  var stops = [[-65,[40,60,140]],[-45,[50,110,190]],[-25,[60,170,200]],[-5,[80,200,160]],[8,[240,210,90]],[20,[240,120,70]]];
+  if (c <= stops[0][0]) return "rgb(" + stops[0][1].join(",") + ")";
+  for (var i = 1; i < stops.length; i++) {
+    if (c <= stops[i][0]) {
+      var a = stops[i-1], b = stops[i], f = (c - a[0]) / (b[0] - a[0]);
+      return "rgb(" + a[1].map(function (v, k) { return Math.round(v + (b[1][k] - v) * f); }).join(",") + ")";
+    }
+  }
+  return "rgb(" + stops[stops.length-1][1].join(",") + ")";
+}
+function volAgeH(d) { return (Date.now() - new Date(d.cycle_utc).getTime()) / 3600000; }
+function volumeHTML() {
+  var head = '<h2 id="sec-volume">Lattice volume — the air above the mesh</h2>';
+  if (!VOL_CACHE) return head + '<div class="volbox"><p class="note">' +
+    '<b>Volume hole:</b> data/volume-latest.json not loaded yet (first ' +
+    'pipeline run pending, or fetch failed). No model number is shown or ' +
+    'implied. The rest of this page is unaffected.</p></div>';
+  var d = VOL_CACHE, age = volAgeH(d);
+  var stale = age > 36, very = age > 72;
+  var by = {};
+  d.cells.forEach(function (c) { by[c.station + "|" + c.level_hpa] = c; });
+  var filled = d.cells.filter(function (c) { return !c.hole; }).length;
+  var html = head + '<div class="volbox fadein"><div class="volhead"><div>' +
+    '<span class="volbadge model">HRRR analysis (model)</span> ' +
+    '<span class="volbadge">' + esc(d.cycle_utc) + ' cycle</span> ' +
+    '<span class="volbadge' + (very ? " very" : stale ? " stale" : "") + '">' +
+    (very ? "VERY STALE " : stale ? "STALE " : "") + age.toFixed(1) + ' h old</span> ' +
+    '<span class="volbadge">' + filled + ' / ' + d.cells_total + ' cells</span></div>' +
+    '<div><button id="volUnitF" aria-pressed="' + (VOL_UNIT === "F") + '">°F</button> ' +
+    '<button id="volUnitC" aria-pressed="' + (VOL_UNIT === "C") + '">°C</button></div></div>';
+  html += '<div class="volscroll"><table class="volgrid" aria-label="Lattice volume temperature and wind by station and level"><tr><th></th>';
+  d.stations.forEach(function (s) {
+    html += '<th data-st="' + s.id + '"' + (s.id === VOL_SEL ? ' class="sel"' : '') + '>' + s.id + '</th>';
+  });
+  html += '</tr>';
+  d.levels_hpa.forEach(function (lev) {
+    html += '<tr><td class="lvl">' + lev + ' hPa</td>';
+    d.stations.forEach(function (s) {
+      var c = by[s.id + "|" + lev];
+      if (!c || c.hole) { html += '<td class="hole" title="' + s.id + ' ' + lev + ' hPa: hole, never filled">hole</td>'; return; }
+      var mph = Math.round(c.wind_ms * 2.23694);
+      var arrow = "↑→↓←"[Math.round(((c.wind_dir_deg + 180) % 360) / 90) % 4];
+      html += '<td style="background:' + volColor(c.temp_c) + ';color:#0b1220" title="' +
+        s.id + ' ' + lev + ' hPa: ' + c.temp_c + '°C, wind from ' + c.wind_dir_deg + '° at ' + mph + ' mph">' +
+        volTemp(c.temp_c) + '<span class="w">' + arrow + ' ' + mph + ' mph</span></td>';
+    });
+    html += '</tr>';
+  });
+  html += '</table></div>';
+  var sel = d.stations.filter(function (s) { return s.id === VOL_SEL; })[0];
+  html += '<p class="note"><b>' + VOL_SEL + (sel ? " " + esc(sel.city) : "") + ' column</b> (tap a station to change): ' +
+    d.levels_hpa.slice().reverse().map(function (lev) {
+      var c = by[VOL_SEL + "|" + lev];
+      return lev + ' hPa ' + (!c || c.hole ? "hole" : volTemp(c.temp_c) + ", " + Math.round(c.wind_ms * 2.23694) + " mph from " + c.wind_dir_deg + "°");
+    }).join(" · ") + '.</p>';
+  if (d.holes && d.holes.length) html += '<p class="note"><b>Named holes:</b> ' + esc(d.holes.join("; ")) + '</p>';
+  html += '<p class="note">Model air at the nearest HRRR grid point per station, ' +
+    'no interpolation — not observations, never blended into the mesh read. ' +
+    'Stage 3 verdicts behind this panel (2026-12-13): gradient coherence, ' +
+    'correlation structure, and vertical coherence SUPPORTED; break structure ' +
+    'aloft TEXTURE ONLY with its RELATE leg NOT SUPPORTED; lead–lag KILLED. ' +
+    'No detection or forecast claim is made here.</p></div>';
+  return html;
+}
+function renderVolume() {
+  var el = document.getElementById("newsec-volume");
+  if (!el) return;
+  try { el.innerHTML = volumeHTML(); } catch (e) {
+    el.innerHTML = '<h2 id="sec-volume">Lattice volume</h2><div class="volbox">' +
+      '<p class="note"><b>Volume hole:</b> ' + esc(e.message) + ' — the rest of this page is unaffected.</p></div>';
+    return;
+  }
+  var f = document.getElementById("volUnitF"), c = document.getElementById("volUnitC");
+  if (f) f.onclick = function () { VOL_UNIT = "F"; renderVolume(); };
+  if (c) c.onclick = function () { VOL_UNIT = "C"; renderVolume(); };
+  el.querySelectorAll("th[data-st]").forEach(function (th) {
+    th.addEventListener("click", function () { VOL_SEL = th.getAttribute("data-st"); renderVolume(); });
+  });
+}
+function loadVolume() {
+  if (VOL_FETCHING) return;
+  if (VOL_CACHE && Date.now() - VOL_CACHE._fetchedAt < 30 * 60000) { renderVolume(); return; }
+  VOL_FETCHING = true;
+  fetch(LIVE_BASE + "data/volume-latest.json?fresh=" + Date.now(), { cache: "no-store" })
+    .then(function (r) { if (!r.ok) throw new Error("volume " + r.status); return r.json(); })
+    .catch(function () {
+      return fetch("data/volume-latest.json?fresh=" + Date.now(), { cache: "no-store" })
+        .then(function (r) { if (!r.ok) throw new Error("volume " + r.status); return r.json(); });
+    })
+    .then(function (j) {
+      if (!j || j.schema !== "uniserve-volume/1" || !j.cells) throw new Error("bad volume schema");
+      var cyc = new Date(j.cycle_utc).getTime();
+      if (!(cyc > 0) || cyc > Date.now() + 3600000) throw new Error("volume date guard");
+      j._fetchedAt = Date.now(); VOL_CACHE = j;
+    })
+    .catch(function () { /* keep last good or named hole */ })
+    .then(function () { VOL_FETCHING = false; renderVolume(); fillNewSections(); });
+}
+/* Agreement HRRR leg: wraps disagreementHTML; replaces the named-hole
+   row only when volume data is present. 850 hPa is the lowest model
+   level (~1.5 km up), NOT the surface — comparison is pattern-level and
+   stated as such, never like-for-like. */
+var _disagreementHTML = disagreementHTML;
+disagreementHTML = function (ctx, nws) {
+  var html = _disagreementHTML(ctx, nws);
+  if (!VOL_CACHE) return html;
+  try {
+    var by = {};
+    VOL_CACHE.cells.forEach(function (c) { if (c.level_hpa === 850 && !c.hole) by[c.station] = c; });
+    var pairs = [];
+    ctx.rows.forEach(function (r) {
+      var t = rawNum(r.temperature_f);
+      if (r.stale !== "True" && t !== null && by[r.station_id])
+        pairs.push([t, by[r.station_id].temp_c * 9 / 5 + 32]);
+    });
+    if (pairs.length < 6) return html;
+    var mo = pairs.reduce(function (a, p) { return a + p[0]; }, 0) / pairs.length;
+    var mh = pairs.reduce(function (a, p) { return a + p[1]; }, 0) / pairs.length;
+    var num = 0, do2 = 0, dh2 = 0;
+    pairs.forEach(function (p) { num += (p[0]-mo)*(p[1]-mh); do2 += (p[0]-mo)*(p[0]-mo); dh2 += (p[1]-mh)*(p[1]-mh); });
+    var corr = (do2 > 0 && dh2 > 0) ? num / Math.sqrt(do2 * dh2) : 0;
+    var age = volAgeH(VOL_CACHE);
+    var leg = '<div class="confrow"><div class="clabel"><span class="srctag">MESH</span>vs' +
+      '<span class="srctag">HRRR</span>Temperature pattern across ' + pairs.length +
+      ' stations: observed surface vs model 850 hPa, correlation ' + corr.toFixed(2) +
+      ' (' + esc(VOL_CACHE.cycle_utc) + ' cycle, ' + age.toFixed(1) + ' h old' +
+      (age > 36 ? ", STALE" : "") + ')</div><div class="cnote">850 hPa is about ' +
+      '1.5 km above the ground, not the surface, so levels differ by design — ' +
+      'this compares the shape of the field, not like-for-like values. Model ' +
+      'labeled, never blended into the observations.</div></div>';
+    return html.replace(/<div class="confrow"><div class="clabel"><span class="srctag hole">HOLE<\/span>HRRR model leg[\s\S]*?<\/div><\/div>/, leg);
+  } catch (e) { return html; }
+};
+/* Nav chip + section placeholder, added at render time. */
+var _initNewSections = initNewSections;
+initNewSections = function (rows, runList, rowsByRun, latestRun, status) {
+  _initNewSections(rows, runList, rowsByRun, latestRun, status);
+  try {
+    var nav = document.getElementById("secnav");
+    if (nav && !nav.querySelector('a[href="#sec-volume"]')) {
+      var a = document.createElement("a");
+      a.href = "#sec-volume"; a.textContent = "Volume";
+      var bnsto = nav.querySelector('a[href="#sec-bnsto"]');
+      if (bnsto && bnsto.nextSibling) nav.insertBefore(a, bnsto.nextSibling);
+      else nav.appendChild(a);
+    }
+    if (!document.getElementById("newsec-volume")) {
+      var conf = document.getElementById("newsec-confidence");
+      var div = document.createElement("div");
+      div.id = "newsec-volume";
+      if (conf && conf.parentNode) conf.parentNode.insertBefore(div, conf.nextSibling);
+      else document.getElementById("app").appendChild(div);
+    }
+    renderVolume();
+    loadVolume();
+  } catch (e) { /* volume names its own hole; page unaffected */ }
+};
 
 function loadData() {
   return fetch(LIVE_BASE + "data/station_reads.csv?fresh=" + Date.now(), { cache: "no-store" })
