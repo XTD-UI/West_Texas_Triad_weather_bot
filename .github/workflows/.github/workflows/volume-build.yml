@@ -1,1 +1,37 @@
-
+name: HRRR volume build
+# Builds data/volume-latest.json (19 stations x 7 levels, HRRR analysis)
+# for the WeatherBot page volume panel + agreement-check HRRR leg.
+# Failure = no commit; page keeps last good volume with age/STALE badge.
+on:
+  schedule:
+    - cron: "47 2,14 * * *"   # ~2h47m after 00Z / 12Z cycles (UTC)
+  workflow_dispatch:
+permissions:
+  contents: write
+concurrency:
+  group: volume-build
+  cancel-in-progress: false
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Install pinned deps
+        run: pip install eccodes==2.50.1 pyproj==3.8.0
+      - name: Build volume
+        run: python volume/build_volume.py
+      - name: Commit if changed
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add data/volume-latest.json
+          if git diff --cached --quiet; then
+            echo "volume unchanged; nothing to commit"
+          else
+            git commit -m "HRRR volume $(date -u +%Y-%m-%dT%H:%MZ)"
+            git push
+          fi
