@@ -1607,7 +1607,7 @@ function initWindMap(rows) {
       var mph = Math.sqrt(u * u + v * v) * MPH;
       /* Particle pace linear in wind speed: displacement per frame is
          proportional to (u, v) itself — twice the mph, twice as fast. */
-      var scale = 0.55 * 2.2;
+      var scale = 0.275 * 2.2;
       var nx = p.x + u * scale * (W / 920), ny = p.y - v * scale * (H / 640);
       ctx.strokeStyle = windColor(mph); ctx.globalAlpha = 0.75;
       ctx.beginPath(); ctx.moveTo(p.x, p.y); ctx.lineTo(nx, ny); ctx.stroke();
