@@ -318,6 +318,64 @@
   .rotor span { color: var(--muted); font-size: 11px; letter-spacing: .08em; }
   .bnstobox svg { width: 100%; max-width: 100%; height: auto; display: block; }
   .bnstofence { font-size: 12.5px; color: #f0c987; }
+  /* ---- Nav index + discussion + timeline + disagreement (2026-12-24) ---- */
+  html { scroll-behavior: smooth; }
+  .secnav {
+    position: sticky; top: 0; z-index: 60;
+    display: flex; gap: 6px; overflow-x: auto; -webkit-overflow-scrolling: touch;
+    padding: 8px 2px; margin: 0 0 4px;
+    background: rgba(15,20,26,.94); border-bottom: 1px solid var(--line);
+    scrollbar-width: none;
+  }
+  .secnav::-webkit-scrollbar { display: none; }
+  .secnav a {
+    flex: 0 0 auto; color: var(--ink); text-decoration: none; font-size: 13px;
+    font-weight: 700; padding: 6px 11px; border: 1px solid var(--line);
+    border-radius: 999px; background: var(--panel2); white-space: nowrap;
+  }
+  .secnav a:active, .secnav a:hover { border-color: var(--cyan); color: var(--cyan); }
+  .discbox, .tlbox, .confbox {
+    border: 1px solid var(--line); background: var(--panel); border-radius: 10px;
+    padding: 14px 16px; margin: 12px 0; overflow-wrap: break-word;
+  }
+  .discbox h3, .tlbox h3, .confbox h3 {
+    margin: 12px 0 6px; font-size: 13px; letter-spacing: .7px; color: var(--cyan);
+    text-transform: uppercase;
+  }
+  .discbox h3:first-child, .tlbox h3:first-child, .confbox h3:first-child { margin-top: 0; }
+  .discbox ul, .confbox ul { margin: 4px 0; padding-left: 18px; }
+  .discbox li, .confbox li { margin: 4px 0; font-size: 15px; }
+  .srctag {
+    display: inline-block; font-size: 10.5px; font-weight: 800; letter-spacing: .4px;
+    padding: 1px 7px; border-radius: 999px; vertical-align: 1px; margin-right: 5px;
+    background: rgba(57,213,232,.14); color: var(--cyan);
+  }
+  .srctag.nws { background: rgba(108,184,255,.16); color: var(--blue); }
+  .srctag.hole { background: rgba(138,154,168,.18); color: var(--grey); }
+  .tlstrip {
+    display: flex; gap: 8px; overflow-x: auto; -webkit-overflow-scrolling: touch;
+    padding: 6px 2px 10px; scrollbar-width: thin;
+  }
+  .tlhour {
+    flex: 0 0 74px; text-align: center; background: #0d1626;
+    border: 1px solid var(--line); border-radius: 10px; padding: 8px 4px;
+  }
+  .tlhour .th { color: var(--muted); font-size: 12px; font-weight: 700; }
+  .tlhour img { width: 38px; height: 38px; border-radius: 8px; margin: 5px auto 2px; display: block; }
+  .tlhour .tt { font-size: 19px; font-weight: 800; }
+  .tlhour .tp { color: var(--blue); font-size: 12px; font-weight: 700; min-height: 15px; }
+  .tlhour .tw { color: var(--muted); font-size: 11.5px; }
+  .tlhour .tc { color: var(--muted); font-size: 10.5px; line-height: 1.25; margin-top: 3px; }
+  .tlbox svg { width: 100%; max-width: 100%; height: auto; display: block; }
+  .impact { border-left: 4px solid var(--amber); padding: 6px 10px; margin: 7px 0;
+    background: rgba(255,201,60,.07); border-radius: 0 8px 8px 0; font-size: 15px; }
+  .impact.calm { border-left-color: var(--green); background: rgba(95,214,138,.07); }
+  .confrow { margin: 10px 0; }
+  .confrow .clabel { font-size: 14px; font-weight: 700; }
+  .confbar { position: relative; height: 12px; background: #0d1626; border: 1px solid var(--line);
+    border-radius: 6px; margin-top: 5px; overflow: hidden; }
+  .confbar .fill { position: absolute; left: 0; top: 0; bottom: 0; border-radius: 6px; }
+  .confrow .cnote { color: var(--muted); font-size: 13px; margin-top: 4px; }
 </style>
 </head>
 <body>
@@ -326,6 +384,18 @@
     <h1>Uniserve &middot; West Texas Triad</h1>
     <div class="sub">The WeatherBot read, published — not served. One page, always as fresh as the bot&rsquo;s last run.</div>
   </header>
+
+  <nav class="secnav" id="secnav" aria-label="Page sections">
+    <a href="#sec-temp">Temperature</a>
+    <a href="#sec-discussion">Discussion</a>
+    <a href="#sec-timeline">Next 24 hours</a>
+    <a href="#sec-confidence">Agreement</a>
+    <a href="#sec-history">State history</a>
+    <a href="#sec-wind">Wind map</a>
+    <a href="#sec-bnsto">BNSTO</a>
+    <a href="#sec-map">Station map</a>
+    <a href="#sec-table">Stations</a>
+  </nav>
 
   <div id="alerts"></div>
 
@@ -1772,6 +1842,12 @@ function render(latestRun, runList, rowsByRun) {
       changed.map(function (c) { return "<li>" + c + "</li>"; }).join("") + '</ul></div>';
   }
 
+  /* ---- Discussion + timeline + agreement (2026-12-24): placeholders
+       filled by initNewSections; each section names its own hole ---- */
+  html += '<div id="newsec-discussion"></div>';
+  html += '<div id="newsec-timeline"></div>';
+  html += '<div id="newsec-confidence"></div>';
+
   html += '<figure class="card fadein" id="cardfig">';
   html += '<img id="cardimg" src="' + esc(cardPath) + '" alt="Latest triad dashboard card, run ' + esc(latestRun) + '">';
   html += '<figcaption>Latest dashboard card, from the same run. If a run archived no card, this space says so instead of showing an old one.</figcaption>';
@@ -1983,6 +2059,504 @@ function render(latestRun, runList, rowsByRun) {
 
   initMap(rows);
   try { initWindMap(rows); } catch (e) { /* wind hole already named in section */ }
+  try { initNewSections(rows, runList, rowsByRun, latestRun, status); } catch (e) { /* new sections name their own holes */ }
+}
+
+/* ------------------------------------------------------------------ *
+ * Discussion + impact timeline + disagreement-as-confidence +
+ * navigation index (2026-12-24). Display only, no claim changes.
+ * Sources stay in their own lanes and are labeled on every line:
+ *   MESH = WeatherBot archive read (real observations, holes named)
+ *   NWS  = api.weather.gov hourly forecast / alerts for the Roswell
+ *          (KROW) area, fetched at page open, fetch time shown
+ * HRRR is NOT on this page yet (volume pipeline ruling pending):
+ * shown as a named hole in the confidence section, never filled.
+ * PREDICT/BNSTO fences untouched — nothing here is a WeatherBot
+ * forecast; the forecast shown is the National Weather Service's.
+ * ------------------------------------------------------------------ */
+var NWS_CACHE = null;        /* {fetchedAt, periods, alerts, gridLabel} */
+var NWS_FETCHING = false;
+var NEWCTX = null;           /* last archive context for async fills */
+
+function nwsHourLabel(iso) {
+  var d = new Date(iso);
+  if (isNaN(d.getTime())) return iso;
+  return d.toLocaleString(undefined, { hour: "numeric" });
+}
+function nwsDayHourLabel(iso) {
+  var d = new Date(iso);
+  if (isNaN(d.getTime())) return iso;
+  return d.toLocaleString(undefined, { weekday: "short", hour: "numeric" });
+}
+function parseWindMph(s) {
+  if (!s) return null;
+  var m = String(s).match(/(\d+)\s*(?:to\s*(\d+))?\s*mph/i);
+  if (!m) return null;
+  return m[2] ? parseInt(m[2], 10) : parseInt(m[1], 10);
+}
+function precipPct(p) {
+  if (!p || !p.probabilityOfPrecipitation) return null;
+  var v = p.probabilityOfPrecipitation.value;
+  return (v === null || v === undefined) ? null : v;
+}
+
+/* Impact items derived from the NWS hourly forecast by stated
+   thresholds. Plain language; no warning vocabulary of our own. */
+function impactItems(periods) {
+  var items = [];
+  if (!periods || !periods.length) return items;
+  var firstWet = null, maxWet = null, firstWind = null, maxWind = null;
+  var firstFreeze = null, firstHeat = null;
+  periods.forEach(function (p) {
+    var pp = precipPct(p), w = parseWindMph(p.windSpeed);
+    if (pp !== null && pp >= 30 && !firstWet) firstWet = p;
+    if (pp !== null && (!maxWet || pp > precipPct(maxWet))) maxWet = p;
+    if (w !== null && w >= 20 && !firstWind) firstWind = p;
+    if (w !== null && (!maxWind || w > parseWindMph(maxWind.windSpeed))) maxWind = p;
+    if (p.temperature !== null && p.temperature <= 32 && !firstFreeze) firstFreeze = p;
+    if (p.temperature !== null && p.temperature >= 95 && !firstHeat) firstHeat = p;
+  });
+  if (firstWet) items.push("Precipitation chance reaches " + precipPct(firstWet) +
+    "% by " + nwsDayHourLabel(firstWet.startTime) +
+    (maxWet && maxWet !== firstWet ? ", peaking at " + precipPct(maxWet) + "% around " +
+      nwsDayHourLabel(maxWet.startTime) : "") + " (NWS hourly).");
+  if (firstWind) items.push("Wind picks up to " + esc(firstWind.windSpeed) + " " +
+    esc(firstWind.windDirection || "") + " by " + nwsDayHourLabel(firstWind.startTime) +
+    (maxWind && maxWind !== firstWind ? ", strongest " + esc(maxWind.windSpeed) +
+      " around " + nwsDayHourLabel(maxWind.startTime) : "") + " (NWS hourly).");
+  if (firstFreeze) items.push("Temperature at or below freezing (" + firstFreeze.temperature +
+    "°F) by " + nwsDayHourLabel(firstFreeze.startTime) + " (NWS hourly).");
+  if (firstHeat) items.push("Heat reaches " + firstHeat.temperature + "°F by " +
+    nwsDayHourLabel(firstHeat.startTime) + " (NWS hourly).");
+  /* Sharp temperature swing inside any 6-hour window. */
+  for (var i = 0; i + 6 < periods.length; i++) {
+    var a = periods[i].temperature, b = periods[i + 6].temperature;
+    if (a === null || b === null) continue;
+    if (Math.abs(b - a) >= 15) {
+      items.push("Temperature " + (b > a ? "climbs" : "drops") + " " + Math.abs(b - a) +
+        "°F in six hours, " + a + "°F at " + nwsDayHourLabel(periods[i].startTime) +
+        " to " + b + "°F at " + nwsDayHourLabel(periods[i + 6].startTime) + " (NWS hourly).");
+      break;
+    }
+  }
+  return items;
+}
+
+function timelineHTML(nws) {
+  var html = '<h2 id="sec-timeline">Next 24 hours — Roswell (KROW) area</h2>';
+  html += '<div class="tlbox fadein">';
+  if (!nws || !nws.periods || !nws.periods.length) {
+    html += '<p class="note"><span class="srctag hole">HOLE</span><b>Timeline hole:</b> ' +
+      'the National Weather Service hourly forecast could not be read just now. ' +
+      'Nothing is filled or carried over — the mesh read on this page is unaffected.</p></div>';
+    return html;
+  }
+  var periods = nws.periods.slice(0, 24);
+  html += '<div><span class="srctag nws">NWS</span>Hourly forecast from the National ' +
+    'Weather Service for the Roswell area' +
+    (nws.gridLabel ? ' (' + esc(nws.gridLabel) + ')' : '') +
+    ', fetched <b>' + esc(fmtTime(new Date(nws.fetchedAt).toISOString())) + '</b>. ' +
+    'This is their forecast, shown as published — not a WeatherBot forecast.</div>';
+  var impacts = impactItems(periods);
+  html += '<h3>Impact timeline</h3>';
+  if (!impacts.length) {
+    html += '<div class="impact calm">No impact thresholds crossed in the next 24 hours ' +
+      'in the NWS hourly forecast — precipitation chance stays under 30%, wind under ' +
+      '20 mph, temperature between freezing and 95°F, no 15°F six-hour swing.</div>';
+  } else {
+    impacts.forEach(function (t) { html += '<div class="impact">' + t + '</div>'; });
+  }
+  /* Temperature curve + precipitation bars, one SVG. */
+  var temps = periods.map(function (p) { return p.temperature; })
+    .filter(function (v) { return v !== null && v !== undefined; });
+  if (temps.length > 1) {
+    var W = 920, H = 170, padL = 40, padR = 12, padT = 16, padB = 26;
+    var lo = Math.min.apply(null, temps), hi = Math.max.apply(null, temps);
+    if (hi - lo < 8) { hi += 4; lo -= 4; }
+    var x = function (i) { return padL + i * (W - padL - padR) / (periods.length - 1); };
+    var y = function (t) { return padT + (hi - t) * (H - padT - padB) / (hi - lo); };
+    html += '<h3>Temperature curve &middot; precipitation chance bars</h3>';
+    html += '<svg viewBox="0 0 ' + W + ' ' + H + '" role="img" aria-label="NWS hourly temperature curve with precipitation chance bars">';
+    periods.forEach(function (p, i) {
+      var pp = precipPct(p);
+      if (pp !== null && pp > 0) {
+        var bh = pp / 100 * (H - padT - padB);
+        html += '<rect x="' + (x(i) - 9).toFixed(1) + '" y="' + (H - padB - bh).toFixed(1) +
+          '" width="18" height="' + bh.toFixed(1) + '" fill="rgba(108,184,255,.35)"/>';
+      }
+      if (i % 3 === 0) {
+        html += '<text x="' + x(i).toFixed(1) + '" y="' + (H - 8) +
+          '" fill="#9fb0bd" font-size="12" text-anchor="middle">' +
+          esc(nwsHourLabel(p.startTime)) + '</text>';
+      }
+    });
+    var pts = periods.map(function (p, i) {
+      return p.temperature === null || p.temperature === undefined ? null :
+        x(i).toFixed(1) + "," + y(p.temperature).toFixed(1);
+    }).filter(function (v) { return v; }).join(" ");
+    html += '<polyline points="' + pts + '" fill="none" stroke="#ffc93c" stroke-width="2.4" ' +
+      'stroke-linejoin="round" stroke-linecap="round"/>';
+    periods.forEach(function (p, i) {
+      if (p.temperature === null || p.temperature === undefined) return;
+      html += '<circle cx="' + x(i).toFixed(1) + '" cy="' + y(p.temperature).toFixed(1) +
+        '" r="3" fill="#ffc93c"/>';
+      if (i % 3 === 0) {
+        html += '<text x="' + x(i).toFixed(1) + '" y="' + (y(p.temperature) - 9).toFixed(1) +
+          '" fill="#e8eef2" font-size="13" font-weight="700" text-anchor="middle">' +
+          p.temperature + '°</text>';
+      }
+    });
+    html += '</svg>';
+  }
+  html += '<h3>Hour by hour</h3><div class="tlstrip">';
+  periods.forEach(function (p) {
+    var pp = precipPct(p);
+    html += '<div class="tlhour"><div class="th">' + esc(nwsHourLabel(p.startTime)) + '</div>' +
+      (p.icon ? '<img src="' + esc(p.icon) + '" alt="" loading="lazy">' : '') +
+      '<div class="tt">' + (p.temperature === null || p.temperature === undefined ? '—' :
+        p.temperature + '°') + '</div>' +
+      '<div class="tp">' + (pp !== null && pp > 0 ? '💧 ' + pp + '%' : '') + '</div>' +
+      '<div class="tw">' + esc(p.windDirection || '') + ' ' + esc(p.windSpeed || '') + '</div>' +
+      '<div class="tc">' + esc(p.shortForecast || '') + '</div></div>';
+  });
+  html += '</div>';
+  html += '<p class="note">Source: National Weather Service, api.weather.gov hourly ' +
+    'forecast for the Roswell (KROW) point. Icons are NWS condition icons. ' +
+    'Precipitation chance is shown only where NWS publishes a value; a blank is ' +
+    'their blank, not a zero we invented.</p>';
+  html += '</div>';
+  return html;
+}
+
+function discussionHTML(ctx, nws) {
+  var html = '<h2 id="sec-discussion">Discussion — what has changed, key messages</h2>';
+  html += '<div class="discbox fadein">';
+  html += '<div class="bnstosub">Written from the archive state and the NWS products ' +
+    'below, each line labeled with its source. Dated <b>' +
+    esc(fmtTime(ctx.latestRun)) + '</b> (latest bot run). Plain language; any ' +
+    'alert wording is the National Weather Service&rsquo;s own, in their lane above.</div>';
+  html += '<h3>What has changed</h3><ul>';
+  var changed = changedItems(ctx.rowsByRun, ctx.runList);
+  if (changed.length) {
+    changed.forEach(function (c) {
+      html += '<li><span class="srctag">MESH</span>' + c + '</li>';
+    });
+  } else {
+    html += '<li><span class="srctag">MESH</span>No state flip, no station went ' +
+      'stale or came back, and no pressure mover past 0.05 hPa since the previous run.</li>';
+  }
+  var series = stateSeries(ctx.runList, ctx.rowsByRun);
+  var streak = currentStreak(series);
+  if (streak && streak.count > 1) {
+    html += '<li><span class="srctag">MESH</span>The triad has held <b>' +
+      esc(streak.state) + '</b> for ' + streak.count + ' straight runs, since the ' +
+      esc(fmtTime(streak.sinceTs)) + ' run.</li>';
+  }
+  html += '</ul><h3>Key messages</h3><ul>';
+  var rows = ctx.rows;
+  var live = rows.filter(function (r) { return r.stale !== "True"; });
+  var stale = rows.filter(function (r) { return r.stale === "True"; });
+  html += '<li><span class="srctag">MESH</span>Triad reads <b>' + esc(ctx.status) +
+    '</b> — ' + esc(TRIAD[ctx.status] || "") + '. ' + live.length + ' of ' + rows.length +
+    ' stations reporting' +
+    (stale.length ? '; stale and not voting: ' +
+      esc(stale.map(function (r) { return CITY[r.station_id] || r.station_id; }).join(", ")) : '') +
+    '.</li>';
+  var temps = live.map(function (r) { return rawNum(r.temperature_f); })
+    .filter(function (v) { return v !== null; });
+  if (temps.length) {
+    html += '<li><span class="srctag">MESH</span>Live temperatures run ' +
+      Math.round(Math.min.apply(null, temps)) + '°F to ' +
+      Math.round(Math.max.apply(null, temps)) + '°F across ' + temps.length +
+      ' reporting stations' +
+      (temps.length < live.length ? ' (' + (live.length - temps.length) +
+        ' live station(s) reported no temperature — a named hole, not filled)' : '') + '.</li>';
+  }
+  var winds = live.map(function (r) {
+    var v = rawNum(r.wind_speed_ms);
+    return v === null ? null : { id: r.station_id, mph: v * 2.23694, dir: rawNum(r.wind_dir_deg) };
+  }).filter(function (v) { return v; });
+  if (winds.length) {
+    winds.sort(function (a, b) { return b.mph - a.mph; });
+    html += '<li><span class="srctag">MESH</span>Strongest live wind: ' +
+      esc(CITY[winds[0].id] || winds[0].id) + ' at ' + Math.round(winds[0].mph) + ' mph' +
+      (winds[0].dir !== null ? ' from' + compass(winds[0].dir) : '') +
+      '; mesh median ' + Math.round(median(winds.map(function (w) { return w.mph; }))) +
+      ' mph.</li>';
+  }
+  var verdict = fieldVerdict(rows);
+  if (verdict) html += '<li><span class="srctag">MESH</span>' + esc(verdict) + '</li>';
+  if (nws && nws.periods && nws.periods.length) {
+    var next12 = nws.periods.slice(0, 12);
+    var ft = next12.map(function (p) { return p.temperature; })
+      .filter(function (v) { return v !== null && v !== undefined; });
+    var wet = null, gusty = null;
+    next12.forEach(function (p) {
+      var pp = precipPct(p), w = parseWindMph(p.windSpeed);
+      if (pp !== null && (!wet || pp > precipPct(wet))) wet = p;
+      if (w !== null && (!gusty || w > parseWindMph(gusty.windSpeed))) gusty = p;
+    });
+    html += '<li><span class="srctag nws">NWS</span>Next 12 hours for Roswell: ' +
+      (ft.length ? Math.min.apply(null, ft) + '°F to ' + Math.max.apply(null, ft) + '°F' : 'temperature not published') +
+      (wet && precipPct(wet) > 0 ? '; precipitation chance up to ' + precipPct(wet) +
+        '% around ' + nwsDayHourLabel(wet.startTime) : '; no precipitation chance published above zero') +
+      (gusty ? '; wind up to ' + esc(gusty.windSpeed) + ' ' + esc(gusty.windDirection || '') : '') +
+      '. Fetched ' + esc(fmtTime(new Date(nws.fetchedAt).toISOString())) + '.</li>';
+  } else {
+    html += '<li><span class="srctag hole">HOLE</span>NWS hourly forecast not read ' +
+      'just now — this discussion stands on the mesh alone until it lands.</li>';
+  }
+  if (nws && nws.alerts) {
+    html += '<li><span class="srctag nws">NWS</span>' +
+      (nws.alerts.length
+        ? nws.alerts.length + ' active NWS alert(s) at the Roswell point: ' +
+          esc(nws.alerts.map(function (a) { return a.event || "Alert"; }).join("; ")) +
+          ' — full text in the official alerts lane at the top of this page.'
+        : 'No active NWS alerts at the Roswell point.') + '</li>';
+  }
+  html += '</ul>';
+  html += '<p class="note">This discussion describes; it does not warn. Official ' +
+    'alerts live in the NWS lane at the top, in NWS words. The BNSTO simulation ' +
+    'below keeps its own fence: simulation, not a forecast.</p>';
+  html += '</div>';
+  return html;
+}
+
+function confBarHTML(label, frac, color, note) {
+  var pct = Math.max(0, Math.min(100, Math.round(frac * 100)));
+  return '<div class="confrow"><div class="clabel">' + label + '</div>' +
+    '<div class="confbar"><div class="fill" style="width:' + pct +
+    '%;background:' + color + '"></div></div>' +
+    '<div class="cnote">' + note + '</div></div>';
+}
+
+function disagreementHTML(ctx, nws) {
+  var html = '<h2 id="sec-confidence">Agreement check — disagreement shown, not hidden</h2>';
+  html += '<div class="confbox fadein">';
+  html += '<div class="bnstosub">Where sources agree, confidence is plain. Where ' +
+    'they split, the split is shown at full size. Bars are display heuristics ' +
+    'with stated thresholds — descriptive, not scored, no verdict.</div>';
+  var rows = ctx.rows;
+  var live = rows.filter(function (r) { return r.stale !== "True"; });
+  var home = null;
+  rows.forEach(function (r) { if (r.station_id === HOME_STATION) home = r; });
+  var homeT = home ? rawNum(home.temperature_f) : null;
+  var homeStale = home ? home.stale === "True" : true;
+  /* 1. Observed vs NWS forecast, current hour, Roswell. */
+  if (nws && nws.periods && nws.periods.length && homeT !== null && !homeStale) {
+    var now = Date.now(), cur = null;
+    nws.periods.forEach(function (p) {
+      var s = new Date(p.startTime).getTime(), e = new Date(p.endTime).getTime();
+      if (now >= s && now < e) cur = p;
+    });
+    if (!cur) cur = nws.periods[0];
+    if (cur.temperature !== null && cur.temperature !== undefined) {
+      var diff = homeT - cur.temperature;
+      var ad = Math.abs(diff);
+      var word = ad <= 3 ? "close agreement" : (ad <= 7 ? "a moderate split" : "a wide split");
+      var color = ad <= 3 ? "#5fd68a" : (ad <= 7 ? "#ffc93c" : "#ff5a5a");
+      html += confBarHTML(
+        '<span class="srctag">MESH</span>vs<span class="srctag nws">NWS</span>' +
+        'Roswell temperature now: observed ' + Math.round(homeT) + '°F, NWS forecast ' +
+        cur.temperature + '°F for this hour — ' + word,
+        1 - Math.min(ad, 15) / 15, color,
+        'Difference ' + (diff >= 0 ? "+" : "−") + Math.abs(diff).toFixed(1) +
+        '°F (observed minus forecast). Thresholds: ≤3°F close, 3–7°F moderate, ' +
+        '&gt;7°F wide. One station, one hour — texture, not a score.');
+    }
+  } else {
+    html += '<div class="confrow"><div class="clabel"><span class="srctag hole">HOLE</span>' +
+      'Observed-vs-NWS temperature check unavailable</div><div class="cnote">' +
+      (homeStale || homeT === null
+        ? 'Roswell (KROW) has no live temperature this run — named hole, not filled.'
+        : 'NWS hourly forecast not read just now.') + '</div></div>';
+  }
+  /* 2. Mesh-internal temperature spread. */
+  var temps = live.map(function (r) { return rawNum(r.temperature_f); })
+    .filter(function (v) { return v !== null; }).sort(function (a, b) { return a - b; });
+  if (temps.length >= 4) {
+    var q1 = temps[Math.floor(temps.length * 0.25)];
+    var q3 = temps[Math.floor(temps.length * 0.75)];
+    var spread = temps[temps.length - 1] - temps[0];
+    html += confBarHTML(
+      '<span class="srctag">MESH</span>Mesh temperature spread: ' +
+      Math.round(temps[0]) + '°F to ' + Math.round(temps[temps.length - 1]) +
+      '°F across ' + temps.length + ' live stations',
+      1 - Math.min(spread, 40) / 40, spread <= 12 ? "#5fd68a" : (spread <= 22 ? "#ffc93c" : "#ff9f43"),
+      'Middle half of stations sits between ' + Math.round(q1) + '°F and ' +
+      Math.round(q3) + '°F. A wide spread is geography talking — elevation and ' +
+      'distance across the mesh — shown, not averaged away.');
+  }
+  /* 3. Pressure-trend agreement since previous run. */
+  if (ctx.runList.length > 1) {
+    var prev = {};
+    ctx.rowsByRun[ctx.runList[ctx.runList.length - 2]].forEach(function (r) {
+      prev[r.station_id] = r;
+    });
+    var up = 0, dn = 0, flat = 0;
+    live.forEach(function (r) {
+      var a = rawNum(r.pressure_hpa);
+      var b = prev[r.station_id] ? rawNum(prev[r.station_id].pressure_hpa) : null;
+      if (a === null || b === null) return;
+      if (a - b >= 0.05) up++; else if (a - b <= -0.05) dn++; else flat++;
+    });
+    var tot = up + dn + flat;
+    if (tot >= 4) {
+      var agree = Math.max(up, dn, flat) / tot;
+      html += confBarHTML(
+        '<span class="srctag">MESH</span>Pressure direction since previous run: ' +
+        up + ' rising, ' + dn + ' falling, ' + flat + ' steady of ' + tot + ' live stations',
+        agree, agree >= 0.75 ? "#5fd68a" : (agree >= 0.5 ? "#ffc93c" : "#ff9f43"),
+        'Stations voting with their own pressure change (±0.05 hPa deadband). ' +
+        'A split mesh is a field in transition — the disagreement is the signal.');
+    }
+  }
+  /* 4. Wind: mesh now vs NWS forecast now. */
+  var winds = live.map(function (r) { return rawNum(r.wind_speed_ms); })
+    .filter(function (v) { return v !== null; })
+    .map(function (v) { return v * 2.23694; });
+  if (winds.length && nws && nws.periods && nws.periods.length) {
+    var med = median(winds);
+    var fw = parseWindMph(nws.periods[0].windSpeed);
+    if (fw !== null) {
+      var wd = Math.abs(med - fw);
+      html += confBarHTML(
+        '<span class="srctag">MESH</span>vs<span class="srctag nws">NWS</span>' +
+        'Wind now: mesh median ' + Math.round(med) + ' mph, NWS forecast ' +
+        esc(nws.periods[0].windSpeed) + ' for Roswell',
+        1 - Math.min(wd, 20) / 20, wd <= 5 ? "#5fd68a" : (wd <= 10 ? "#ffc93c" : "#ff5a5a"),
+        'Mesh median spans 19 stations across two states; the NWS number is one ' +
+        'point. Difference ' + wd.toFixed(1) + ' mph shown at face value.');
+    }
+  }
+  /* 5. HRRR leg — named hole until the volume pipeline lands. */
+  html += '<div class="confrow"><div class="clabel"><span class="srctag hole">HOLE</span>' +
+    'HRRR model leg: not on this page yet</div><div class="cnote">The volume ' +
+    'panel and its data pipeline are still awaiting their ruling, so no HRRR ' +
+    'number is shown or implied here. When it lands, it joins this check as a ' +
+    'third voice — labeled model, never blended into the observations.</div></div>';
+  html += '</div>';
+  return html;
+}
+
+function fillNewSections() {
+  if (!NEWCTX) return;
+  var d = document.getElementById("newsec-discussion");
+  var t = document.getElementById("newsec-timeline");
+  var c = document.getElementById("newsec-confidence");
+  try { if (d) d.innerHTML = discussionHTML(NEWCTX, NWS_CACHE); } catch (e) {
+    if (d) d.innerHTML = '<h2 id="sec-discussion">Discussion</h2><div class="discbox">' +
+      '<p class="note"><b>Discussion hole:</b> ' + esc(e.message) +
+      ' — the rest of this page is unaffected.</p></div>';
+  }
+  try { if (t) t.innerHTML = timelineHTML(NWS_CACHE); } catch (e) {
+    if (t) t.innerHTML = '<h2 id="sec-timeline">Next 24 hours</h2><div class="tlbox">' +
+      '<p class="note"><b>Timeline hole:</b> ' + esc(e.message) +
+      ' — the rest of this page is unaffected.</p></div>';
+  }
+  try { if (c) c.innerHTML = disagreementHTML(NEWCTX, NWS_CACHE); } catch (e) {
+    if (c) c.innerHTML = '<h2 id="sec-confidence">Agreement check</h2><div class="confbox">' +
+      '<p class="note"><b>Agreement-check hole:</b> ' + esc(e.message) +
+      ' — the rest of this page is unaffected.</p></div>';
+  }
+}
+
+function loadNWS() {
+  if (NWS_FETCHING) return;
+  if (NWS_CACHE && Date.now() - NWS_CACHE.fetchedAt < 30 * 60000) return;
+  NWS_FETCHING = true;
+  var pt = COORD[HOME_STATION] || [33.3016, -104.5306];
+  var headers = { "Accept": "application/geo+json" };
+  fetch("https://api.weather.gov/points/" + pt[0] + "," + pt[1], { headers: headers })
+    .then(function (r) { if (!r.ok) throw new Error("points " + r.status); return r.json(); })
+    .then(function (j) {
+      var props = j.properties || {};
+      var hourly = props.forecastHourly;
+      if (!hourly) throw new Error("no hourly forecast URL for point");
+      var gridLabel = (props.gridId || "") +
+        (props.relativeLocation && props.relativeLocation.properties
+          ? " · " + props.relativeLocation.properties.city + ", " +
+            props.relativeLocation.properties.state : "");
+      return fetch(hourly, { headers: headers })
+        .then(function (r) { if (!r.ok) throw new Error("hourly " + r.status); return r.json(); })
+        .then(function (hj) {
+          var periods = (hj.properties && hj.properties.periods) || [];
+          return fetch("https://api.weather.gov/alerts/active?point=" + pt[0] + "," + pt[1],
+              { headers: headers })
+            .then(function (r) { return r.ok ? r.json() : null; })
+            .catch(function () { return null; })
+            .then(function (aj) {
+              var alerts = null;
+              if (aj && aj.features) {
+                alerts = aj.features.map(function (f) { return f.properties || {}; });
+              }
+              NWS_CACHE = { fetchedAt: Date.now(), periods: periods,
+                            alerts: alerts, gridLabel: gridLabel };
+            });
+        });
+    })
+    .catch(function () { /* keep any older cache; sections name the hole */ })
+    .then(function () { NWS_FETCHING = false; fillNewSections(); });
+}
+
+/* Navigation index: anchor ids are assigned to existing sections at
+   render time (insertion-only build — no existing line rewritten),
+   new sections carry their own ids. Every nav target is checked
+   against the rendered page in the proof harness. */
+var NAV_TARGETS = [
+  ["sec-temp", "Temperature", ".temphead"],
+  ["sec-discussion", "Discussion", "#sec-discussion"],
+  ["sec-timeline", "Next 24 hours", "#sec-timeline"],
+  ["sec-confidence", "Agreement", "#sec-confidence"],
+  ["sec-history", "State history", ".ribbonwrap"],
+  ["sec-wind", "Wind map", null],
+  ["sec-bnsto", "BNSTO", ".bnstobox"],
+  ["sec-map", "Station map", "#map"],
+  ["sec-table", "Stations", ".tablewrap"]
+];
+function assignNavAnchors() {
+  NAV_TARGETS.forEach(function (t) {
+    if (document.getElementById(t[0])) return;
+    var el = t[2] ? document.querySelector(t[2]) : null;
+    if (!el && t[0] === "sec-wind") {
+      var heads = document.querySelectorAll("h2");
+      for (var i = 0; i < heads.length; i++) {
+        if (/^Wind map/.test(heads[i].textContent)) { el = heads[i]; break; }
+      }
+    }
+    if (el && !el.id) el.id = t[0];
+    else if (el && el.id !== t[0]) {
+      var a = document.createElement("span");
+      a.id = t[0];
+      el.parentNode.insertBefore(a, el);
+    }
+  });
+}
+function initNav() {
+  var nav = document.getElementById("secnav");
+  if (!nav || nav.getAttribute("data-wired")) return;
+  nav.setAttribute("data-wired", "1");
+  nav.addEventListener("click", function (ev) {
+    var a = ev.target;
+    while (a && a.tagName !== "A") a = a.parentNode;
+    if (!a) return;
+    var id = (a.getAttribute("href") || "").slice(1);
+    var el = document.getElementById(id);
+    if (!el) return; /* section not rendered yet: let the hash stand */
+    ev.preventDefault();
+    var y = el.getBoundingClientRect().top + window.pageYOffset - 56;
+    window.scrollTo({ top: y, behavior: "smooth" });
+    if (window.history && history.replaceState) history.replaceState(null, "", "#" + id);
+  });
+}
+
+function initNewSections(rows, runList, rowsByRun, latestRun, status) {
+  NEWCTX = { rows: rows, runList: runList, rowsByRun: rowsByRun,
+             latestRun: latestRun, status: status };
+  assignNavAnchors();
+  initNav();
+  fillNewSections();
+  loadNWS();
 }
 
 function loadData() {
