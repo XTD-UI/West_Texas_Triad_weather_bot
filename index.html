@@ -430,7 +430,7 @@
     <h3>How this page works</h3>
     <p>Every time this page opens, it reads the newest files the WeatherBot already publishes — the station archive and the latest dashboard card. The page holds no data of its own. A thousand viewers cost the same as ten, because GitHub does the serving. While the page stays open, it re-reads the live files every five minutes and updates in place.</p>
     <p>Freshness is the bot&rsquo;s cadence, not this page&rsquo;s: the read above is stamped with its run time, plainly. The page reads the repo&rsquo;s live files, so a bot run lands here without anyone re-publishing the page.</p>
-    <p><b>The read itself is never filled.</b> The triad state, the deviations, the traces, the state ribbon and every baseline are computed from real observations only. Where a <i>live</i> station&rsquo;s own report leaves a field blank, the table and station card may show a clearly tagged <i>display fill</i> — taken from the nearest live station, or estimated from the station&rsquo;s own baseline adjusted by the field&rsquo;s current drift — so the page stays readable. A stale station is never filled <i>as an observation</i>: its last report stays on the page labeled with its age, it does not vote, and its blanks stay holes. Separately, the page may show a cyan-tagged <i>current estimate</i> for a stale station — built from that station&rsquo;s own baseline and the live field around it, or from the nearest live station — so a reader can see what conditions at that spot plausibly are now. An estimate is labeled on sight, is never an observation, and is never used in any computation.</p>
+    <p><b>The read itself is never filled.</b> The triad state, the deviations, the traces, the state ribbon and every baseline are computed from real observations only. Where a <i>live</i> station&rsquo;s own report leaves a field blank, the table and station card may show a clearly tagged <i>display fill</i> — taken from the nearest live station, or estimated from the station&rsquo;s own baseline adjusted by the field&rsquo;s current drift — so the page stays readable. A stale station is never filled <i>as an observation</i>: its last report stays on the page labeled with its age, it does not vote, and its blanks stay holes. Separately, the page may show a cyan-tagged <i>current estimate</i> for a stale station — built by inverse-distance weighting of live neighboring stations (temperature, wind vector, and pressure deviation from each station&rsquo;s own baseline), shown with an uncertainty band that widens with observation age and neighbor distance; with fewer than three live neighbors within about 250 km, no estimate is shown and the hole is named — so a reader can see what conditions at that spot plausibly are now. An estimate is labeled on sight, is never an observation, and is never used in any computation.</p>
     <p>Data: live from the repo &mdash; <code>raw.githubusercontent.com/XTD-UI/West_Texas_Triad_weather_bot/main/data/station_reads.csv</code> &middot; Card: same repo, <code>cards/YYYY-MM-DD/HHMMSSZ.png</code> &middot; Official alerts: National Weather Service, <code>api.weather.gov</code> &middot; Map: Esri dark-gray canvas tiles, OpenStreetMap data. Built for the Uniserve readout, rung one. $0.</p>
   </footer>
 </div>
@@ -831,62 +831,113 @@ function countFills(fills) {
  * not triadStatus, not baselines, not traces, not the ribbon or
  * occupancy, not what-changed, not the map.
  * ------------------------------------------------------------------ */
-function staleFieldDrift(rows, baselines, field) {
-  var devs = [];
-  rows.forEach(function (r) {
-    if (r.stale === "True") return;
-    if (!baselineReady(r.station_id)) return;
-    var v = rawNum(r[field]);
-    var b = baselines[r.station_id] ? baselines[r.station_id][field] : null;
-    if (v !== null && b !== null && b !== undefined) devs.push(v - b);
-  });
-  return { drift: devs.length ? median(devs) : null, n: devs.length };
-}
-
-function nearestLiveValue(rows, targetRow, field) {
-  var best = null, bestD = 1e9;
+/* Mesh IDW estimates (2026-12-26, Tod's word): for a station whose
+   observation is >45 min old, flagged stale, or missing a variable,
+   estimate temperature, wind (u/v vector), and pressure (via each
+   neighbor's deviation from its own baseline, applied to the target's
+   baseline) by inverse-distance-squared weighting of LIVE neighbors
+   (not stale, obs age <=45 min where known) within 250 km. Fewer than
+   3 such neighbors for a field = named hole, no estimate. The band
+   widens with neighbor spread, observation age, and neighbor distance.
+   Display only: never votes, never enters the archive or any read. */
+var EST_MAX_AGE_MIN = 45, EST_RADIUS_KM = 250, EST_MIN_NEIGHBORS = 3;
+function estNeighbors(rows, target, valueFn) {
+  var out = [];
   rows.forEach(function (o) {
-    if (o.station_id === targetRow.station_id || o.stale === "True") return;
-    var v = rawNum(o[field]);
-    if (v === null) return;
-    var d = distKm(COORD[targetRow.station_id], COORD[o.station_id]);
-    if (d < bestD) { bestD = d; best = { id: o.station_id, value: v }; }
+    if (o.station_id === target.station_id || o.stale === "True") return;
+    var age = rawNum(o.obs_age_min);
+    if (age !== null && age > EST_MAX_AGE_MIN) return;
+    var v = valueFn(o);
+    if (v === null || v === undefined) return;
+    var d = distKm(COORD[target.station_id], COORD[o.station_id]);
+    if (d > EST_RADIUS_KM) return;
+    out.push({ id: o.station_id, value: v, dist: d, w: 1 / Math.pow(Math.max(d, 10), 2) });
   });
-  return best;
+  return out;
 }
-
+function idwStats(ns) {
+  var sw = 0, sv = 0, sd = 0;
+  ns.forEach(function (n) { sw += n.w; sv += n.w * n.value; sd += n.w * n.dist; });
+  var mean = sv / sw, varr = 0;
+  ns.forEach(function (n) { varr += n.w * Math.pow(n.value - mean, 2); });
+  return { value: mean, spread: Math.sqrt(varr / sw), meanDist: sd / sw, n: ns.length };
+}
 function computeStaleEstimates(rows, baselines) {
   var estimates = {};
   rows.forEach(function (r) {
-    if (r.stale !== "True") return;
-    var est = {};
-    FILL_FIELDS.forEach(function (f) {
-      var base = baselines[r.station_id] ? baselines[r.station_id][f] : null;
-      var d = staleFieldDrift(rows, baselines, f);
-      if (baselineReady(r.station_id) && base !== null && base !== undefined && d.n >= 3 && d.drift !== null) {
-        est[f] = { value: base + d.drift, method: "baseline+field" };
-        return;
-      }
-      var near = nearestLiveValue(rows, r, f);
-      if (near) est[f] = { value: near.value, method: "nearest", source: CITY[near.id] || near.id };
-    });
-    var nearDir = nearestLiveValue(rows, r, "wind_dir_deg");
-    if (nearDir) est.wind_dir_deg = { value: nearDir.value, method: "nearest", source: CITY[nearDir.id] || nearDir.id };
+    var age = rawNum(r.obs_age_min);
+    var aged = r.stale === "True" || (age !== null && age > EST_MAX_AGE_MIN);
+    var missing = rawNum(r.temperature_f) === null || rawNum(r.wind_speed_ms) === null ||
+      rawNum(r.wind_dir_deg) === null || rawNum(r.pressure_hpa) === null;
+    if (!aged && !missing) return;
+    var ageH = age === null ? 0 : age / 60;
+    var est = {}, holes = [];
+    function want(field) { return aged || rawNum(r[field]) === null; }
+    if (want("temperature_f")) {
+      var ns = estNeighbors(rows, r, function (o) { return rawNum(o.temperature_f); });
+      if (ns.length >= EST_MIN_NEIGHBORS) {
+        var st = idwStats(ns);
+        est.temperature_f = { value: st.value, method: "mesh-idw", n: st.n, meanDist: st.meanDist,
+          band: 2 + 0.5 * st.spread + 1.2 * ageH + st.meanDist / 80, bandUnit: "°F" };
+      } else holes.push("temperature");
+    }
+    if (want("pressure_hpa")) {
+      var tBase = baselines[r.station_id] ? baselines[r.station_id].pressure_hpa : null;
+      var pns = (tBase === null || tBase === undefined || !baselineReady(r.station_id)) ? [] :
+        estNeighbors(rows, r, function (o) {
+          var v = rawNum(o.pressure_hpa);
+          var b = baselines[o.station_id] ? baselines[o.station_id].pressure_hpa : null;
+          return (v === null || b === null || b === undefined || !baselineReady(o.station_id)) ? null : v - b;
+        });
+      if (pns.length >= EST_MIN_NEIGHBORS) {
+        var pst = idwStats(pns);
+        est.pressure_hpa = { value: tBase + pst.value, method: "mesh-idw", n: pst.n, meanDist: pst.meanDist,
+          band: 0.6 + 0.5 * pst.spread + 0.4 * ageH + pst.meanDist / 200, bandUnit: "hPa" };
+      } else holes.push("pressure");
+    }
+    if (aged || rawNum(r.wind_speed_ms) === null || rawNum(r.wind_dir_deg) === null) {
+      var wns = estNeighbors(rows, r, function (o) {
+        var spd = rawNum(o.wind_speed_ms), dir = rawNum(o.wind_dir_deg);
+        if (spd === null || dir === null) return null;
+        var rad = dir * Math.PI / 180;
+        return { u: -spd * Math.sin(rad), v: -spd * Math.cos(rad) };
+      });
+      if (wns.length >= EST_MIN_NEIGHBORS) {
+        var uns = wns.map(function (n) { return { value: n.value.u, dist: n.dist, w: n.w }; });
+        var vns = wns.map(function (n) { return { value: n.value.v, dist: n.dist, w: n.w }; });
+        var ust = idwStats(uns), vst = idwStats(vns);
+        var spdEst = Math.sqrt(ust.value * ust.value + vst.value * vst.value);
+        var dirEst = (Math.atan2(-ust.value, -vst.value) * 180 / Math.PI + 360) % 360;
+        var spreadMs = Math.sqrt(ust.spread * ust.spread + vst.spread * vst.spread);
+        var bandMph = 3 + 0.5 * spreadMs * 2.23694 + 2 * ageH + ust.meanDist / 60;
+        est.wind_speed_ms = { value: spdEst, method: "mesh-idw", n: ust.n, meanDist: ust.meanDist,
+          band: bandMph / 2.23694, bandMph: bandMph, bandUnit: "mph" };
+        est.wind_dir_deg = { value: dirEst, method: "mesh-idw", n: ust.n, meanDist: ust.meanDist };
+      } else holes.push("wind");
+    }
+    if (holes.length) est.holes = holes;
     if (Object.keys(est).length) estimates[r.station_id] = est;
   });
   return estimates;
 }
 
 function countStaleEstimateStations(estimates) {
-  return Object.keys(estimates || {}).length;
+  return Object.keys(estimates || {}).filter(function (id) {
+    var e = estimates[id];
+    return e.temperature_f || e.pressure_hpa || e.wind_speed_ms;
+  }).length;
+}
+function estBandText(e, digits) {
+  if (!e || e.band === undefined) return "";
+  var b = e.bandUnit === "mph" ? e.bandMph : e.band;
+  return " \u00b1" + b.toFixed(digits) + " " + e.bandUnit;
 }
 
 function staleEstTag(est) {
   if (!est) return "";
-  var label = est.method === "baseline+field" ? "est. now · baseline+field" : "est. now · nearest live";
-  var title = est.method === "baseline+field"
-    ? "Current estimate only — not an observation, never used in any read. This stale station's own archive baseline, shifted by the live field's current drift."
-    : "Current estimate only — not an observation, never used in any read. Actual current value reported by " + (est.source || "the nearest live station") + ", the nearest live station.";
+  var label = "ESTIMATE · mesh IDW" + (est.n ? " · " + est.n + " live neighbors" : "");
+  var title = "Mesh estimate only — not an observation, never votes, never enters the archive or any read. " +
+    "Inverse-distance weighting of live neighboring stations; the band widens with observation age, neighbor distance, and neighbor spread.";
   return ' <span class="esttag" title="' + esc(title) + '">' + label + '</span>';
 }
 
@@ -1188,7 +1239,7 @@ function showStationDetail(id) {
   var windHtml = '<span class="hole">&mdash;</span>';
   if (wsp.v !== null) {
     var mph = (wsp.v * 2.23694).toFixed(0);
-    windHtml = fillWrap(esc(wsp.v.toFixed(1) + " m/s (" + mph + " mph)" + (wdr.v === null ? "" : compass(wdr.v))), wsp.fill || wdr.fill) +
+    windHtml = fillWrap(esc(mph + " mph (" + wsp.v.toFixed(1) + " m/s)" + (wdr.v === null ? "" : compass(wdr.v))), wsp.fill || wdr.fill) +
       fillTag(wsp.fill || wdr.fill);
   }
 
@@ -1225,19 +1276,19 @@ function showStationDetail(id) {
   /* Current-estimate block — stale stations only. The actual readings
      above stay exactly as reported; this is a separate, tagged layer. */
   var estHtml = "";
-  if (stale && CTX.staleEstimates && CTX.staleEstimates[id]) {
+  if (CTX.staleEstimates && CTX.staleEstimates[id]) {
     var est = CTX.staleEstimates[id];
     function edv(field, digits, suffix, convert) {
       var e = est[field];
       if (!e) return '<span class="hole">&mdash;</span>';
       var v = convert ? convert(e.value) : e.value;
-      return staleEstWrap(esc(v.toFixed(digits) + (suffix || "")), e) + staleEstTag(e);
+      return staleEstWrap(esc(v.toFixed(digits) + (suffix || "") + estBandText(e, digits > 1 ? 1 : 0)), e) + staleEstTag(e);
     }
     var eWind = '<span class="hole">&mdash;</span>';
     if (est.wind_speed_ms || est.wind_dir_deg) {
       var eSpd = est.wind_speed_ms, eDir = est.wind_dir_deg;
       var eTxt = "";
-      if (eSpd) eTxt = eSpd.value.toFixed(1) + " m/s (" + (eSpd.value * 2.23694).toFixed(0) + " mph)";
+      if (eSpd) eTxt = (eSpd.value * 2.23694).toFixed(0) + " mph (" + eSpd.value.toFixed(1) + " m/s)" + estBandText(eSpd, 0);
       if (eDir) eTxt += (eTxt ? " " : "direction only ") + compass(eDir.value);
       eWind = staleEstWrap(esc(eTxt), eSpd || eDir) + staleEstTag(eSpd || eDir);
     }
@@ -1247,12 +1298,12 @@ function showStationDetail(id) {
       '<div class="dvals">' +
       '<span><b>Pressure</b>' + edv("pressure_hpa", 2, " hPa") + '</span>' +
       '<span><b>Temp</b>' + edv("temperature_f", 1, " °F") + '</span>' +
-      '<span><b>Dewpoint</b>' + edv("dewpoint_c", 1, " °F", function (c) { return c * 9 / 5 + 32; }) + '</span>' +
-      '<span><b>Humidity</b>' + edv("relative_humidity_pct", 1, "%") + '</span>' +
       '<span><b>Wind</b>' + eWind + '</span>' +
       '</div>' +
-      '<p class="estnote">Feed stale — last observation ' + esc(ageTxt) +
-      '. This estimate is generated from the station&rsquo;s own baseline and the live field around it; it is not an observation and does not vote.</p></div>';
+      (est.holes && est.holes.length ? '<p class="estnote">No mesh estimate for ' + esc(est.holes.join(", ")) +
+        ' — fewer than three live neighbors within about 250 km (or no ready baseline for pressure); the hole is named, not filled.</p>' : '') +
+      '<p class="estnote">Last observation ' + esc(ageTxt) +
+      '. This ESTIMATE is inverse-distance weighting of live neighboring stations, with a band widening with age and neighbor distance; it is not an observation, does not vote, and never enters the archive.</p></div>';
   }
 
   var age = rawNum(row.obs_age_min);
@@ -1386,7 +1437,7 @@ function tempHeaderHTML(rows, runList, rowsByRun, latestRun, staleEstimates) {
     var e = staleEstimates[HOME_STATION].temperature_f;
     big = '<span class="hole">&mdash;</span>';
     note = ' no temperature in the last report; current estimate ' +
-      staleEstWrap(esc(Math.round(e.value) + " °F"), e) + staleEstTag(e) +
+      staleEstWrap(esc(Math.round(e.value) + " °F" + estBandText(e, 0)), e) + staleEstTag(e) +
       ' — not an observation';
   } else {
     big = '<span class="hole">&mdash;</span>';
@@ -1427,9 +1478,21 @@ function tempHeaderHTML(rows, runList, rowsByRun, latestRun, staleEstimates) {
       liveTemps.length + ' live station' + (liveTemps.length === 1 ? '' : 's') + '</div>');
   }
   var windMs = rawNum(home.wind_speed_ms), windDir = rawNum(home.wind_dir_deg);
-  if (!stale && windMs !== null) {
+  var homeAge = rawNum(home.obs_age_min);
+  var homeAged = stale || (homeAge !== null && homeAge > 45);
+  if (windMs !== null) {
     facts.push('<div><b>Wind</b>' + Math.round(windMs * 2.23694) + ' mph' +
-      (windDir !== null ? ' ' + compass(windDir) : '') + '</div>');
+      (windDir !== null ? ' ' + compass(windDir) : '') +
+      (homeAged && homeAge !== null ? ' <span class="note">(last report, ' + Math.round(homeAge) + ' min old)</span>' : '') + '</div>');
+  }
+  if (homeAged && staleEstimates && staleEstimates[HOME_STATION]) {
+    var he = staleEstimates[HOME_STATION], hParts = [];
+    if (he.temperature_f) hParts.push(staleEstWrap(esc(Math.round(he.temperature_f.value) + " °F" + estBandText(he.temperature_f, 0)), he.temperature_f));
+    if (he.wind_speed_ms) hParts.push(staleEstWrap(esc(Math.round(he.wind_speed_ms.value * 2.23694) + " mph" +
+      (he.wind_dir_deg ? compass(he.wind_dir_deg.value) : "") + estBandText(he.wind_speed_ms, 0)), he.wind_speed_ms));
+    if (hParts.length) facts.push('<div><b>Mesh estimate</b>' + hParts.join(' &middot; ') + staleEstTag(he.temperature_f || he.wind_speed_ms) +
+      ' <span class="note">beside the real read above — never replacing it</span></div>');
+    else if (he.holes && he.holes.length) facts.push('<div><b>Mesh estimate</b><span class="note">none — fewer than three live neighbors within about 250 km; hole named, not filled</span></div>');
   }
 
   return '<section class="temphead fadein" aria-label="Current temperature">' +
@@ -1855,7 +1918,7 @@ function render(latestRun, runList, rowsByRun) {
   html += '<div class="integrity"><b>' + nLive + ' of ' + rows.length + ' stations reporting</b> &middot; ' +
     countFills(fills) + ' values filled for display' +
     (countStaleEstimateStations(staleEstimates) ? ' &middot; current estimates shown for ' + countStaleEstimateStations(staleEstimates) +
-      ' stale station' + (countStaleEstimateStations(staleEstimates) === 1 ? '' : 's') : '') +
+      ' stale/missing station' + (countStaleEstimateStations(staleEstimates) === 1 ? '' : 's') : '') +
     (staleNames.length ? ' &middot; stale, not voting: ' + esc(staleNames.join(", ")) : '') +
     ' &middot; archive holds ' + runList.length + ' runs</div>';
   html += '<div class="sweep"></div>';
@@ -1959,7 +2022,7 @@ function render(latestRun, runList, rowsByRun) {
     if (wsp.v === null) { wind = hole; }
     else {
       var mph = (wsp.v * 2.23694).toFixed(0);
-      wind = fillWrap(esc(wsp.v.toFixed(1) + " m/s (" + mph + " mph)" + (wdr.v === null ? "" : compass(wdr.v))), wsp.fill || wdr.fill) +
+      wind = fillWrap(esc(mph + " mph (" + wsp.v.toFixed(1) + " m/s)" + (wdr.v === null ? "" : compass(wdr.v))), wsp.fill || wdr.fill) +
         fillTag(wsp.fill || wdr.fill);
     }
     var dp = hole, trend = hole;
@@ -2017,29 +2080,29 @@ function render(latestRun, runList, rowsByRun) {
     /* Stale-station current estimate: its own separate row, directly
        under the station's actual (stale) row, so the two can never be
        mistaken for each other. Display only — nothing reads it back. */
-    if (stale && staleEstimates[r.station_id]) {
+    if (staleEstimates[r.station_id]) {
       var est = staleEstimates[r.station_id];
       function estText(field, digits, suffix, convert) {
         var e = est[field];
         if (!e) return null;
         var v = convert ? convert(e.value) : e.value;
-        return staleEstWrap(esc(v.toFixed(digits) + (suffix || "")), e) + staleEstTag(e);
+        return staleEstWrap(esc(v.toFixed(digits) + (suffix || "") + estBandText(e, digits > 1 ? 1 : 0)), e) + staleEstTag(e);
       }
       var estParts = [];
       var eP = estText("pressure_hpa", 2, " hPa"); if (eP) estParts.push("<b>P</b> " + eP);
       var eT = estText("temperature_f", 1, " °F"); if (eT) estParts.push("<b>Temp</b> " + eT);
-      var eD = estText("dewpoint_c", 1, " °F", function (c) { return c * 9 / 5 + 32; }); if (eD) estParts.push("<b>Dewpoint</b> " + eD);
-      var eH = estText("relative_humidity_pct", 1, "%"); if (eH) estParts.push("<b>Humidity</b> " + eH);
       if (est.wind_speed_ms || est.wind_dir_deg) {
         var eSpd = est.wind_speed_ms, eDir = est.wind_dir_deg;
         var eWTxt = "";
-        if (eSpd) eWTxt = eSpd.value.toFixed(1) + " m/s (" + (eSpd.value * 2.23694).toFixed(0) + " mph)";
+        if (eSpd) eWTxt = (eSpd.value * 2.23694).toFixed(0) + " mph (" + eSpd.value.toFixed(1) + " m/s)" + estBandText(eSpd, 0);
         if (eDir) eWTxt += (eWTxt ? " " : "direction only ") + compass(eDir.value);
         estParts.push("<b>Wind</b> " + staleEstWrap(esc(eWTxt), eSpd || eDir) + staleEstTag(eSpd || eDir));
       }
+      if (est.holes && est.holes.length) estParts.push('<span class="note">no mesh estimate for ' + esc(est.holes.join(", ")) +
+        ' — fewer than three live neighbors within about 250 km; hole named, not filled</span>');
       if (estParts.length) {
         html += '<tr class="estrow" data-station="' + esc(r.station_id) + '"><td colspan="14">' +
-          '<b>Current estimate — not an observation:</b> ' + estParts.join(' &middot; ') + '</td></tr>';
+          '<b>ESTIMATE — mesh IDW, not an observation, never votes:</b> ' + estParts.join(' &middot; ') + '</td></tr>';
       }
     }
   });
@@ -2048,7 +2111,7 @@ function render(latestRun, runList, rowsByRun) {
     ' runs in this archive; &ldquo;Vs own baseline&rdquo; is the current real reading minus that median. Baselines, deviations, the state and the ribbon are computed from real observations only. ' +
     'A dashed amber value is a display fill for a blank field on a live station — never an input to any read. ' +
     'A stale station is never filled as an observation: its row above is its last actual report, labeled with its age, and it does not vote. ' +
-    'A cyan row beneath it, when shown, is a separate current estimate — from its own baseline and the live field, or the nearest live station — and is never an input to any read either. ' +
+    'A cyan row beneath a stale or incomplete station, when shown, is a separate mesh ESTIMATE — inverse-distance weighting of live neighbors within about 250 km, band widening with age and neighbor distance, named hole when fewer than three live neighbors qualify — and is never an input to any read, vote, or the archive. ' +
     'Stations with fewer than 10 archived runs are marked &ldquo;baseline building&rdquo; and no own-baseline deviation is quoted for them. Tap any row for the station&rsquo;s card.</p>';
 
   /* ---- Station detail (requirement E) ---- */
