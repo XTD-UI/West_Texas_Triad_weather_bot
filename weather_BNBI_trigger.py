@@ -334,21 +334,43 @@ class WeatherBNBITrigger:
         live_sev = [s["state"]["severity"] for s in station_evals.values() if not s.get("stale")]
         n_live = len(live_sev)
         n_total = len(station_evals)
+        # Headline recalibration (Tod's ruling, 2026-12-27): the old
+        # any-of-19 rule headlined CRITICAL on 87% of runs — one station
+        # clearing a routine pressure-trend bar saturated the word. The
+        # headline now needs 3+ live stations at or above the tier
+        # (cumulative: CRITICAL stations count toward WARNING/ELEVATED),
+        # and the count rides in the status line. Below-bar CRITICAL/
+        # WARNING stations floor the headline at ELEVATED so a 1-2 station
+        # signal is never hidden as NOMINAL. Per-station thresholds
+        # and the archive schema are untouched.
+        n_crit = sum(1 for s in live_sev if s == "CRITICAL")
+        n_warn_up = n_crit + sum(1 for s in live_sev if s == "WARNING")
+        n_elev_up = n_warn_up + sum(1 for s in live_sev if s == "ELEVATED")
+        severity_counts = {"CRITICAL": n_crit, "WARNING_OR_ABOVE": n_warn_up,
+                           "ELEVATED_OR_ABOVE": n_elev_up}
         if n_live == 0:
             triad_status = "STALE (All Station Feeds Stale — No Live Vote)"
             triad_color = 0x808080
-        elif any(s == "CRITICAL" for s in live_sev):
-            triad_status = "CRITICAL (Mesoscale Disruption Detected)"
+            headline_count = 0
+        elif n_crit >= 3:
+            triad_status = (f"CRITICAL (Mesoscale Disruption Detected — "
+                            f"{n_crit}/{n_total} stations critical)")
             triad_color = 0xFF0000
-        elif any(s == "WARNING" for s in live_sev):
-            triad_status = "WARNING (Precursor Atmospheric Strain Detected)"
+            headline_count = n_crit
+        elif n_warn_up >= 3:
+            triad_status = (f"WARNING (Precursor Atmospheric Strain Detected — "
+                            f"{n_warn_up}/{n_total} stations at WARNING or above)")
             triad_color = 0xFFFF00
-        elif any(s == "ELEVATED" for s in live_sev):
-            triad_status = "ELEVATED (Mesoscale Gradient Active)"
+            headline_count = n_warn_up
+        elif n_elev_up >= 3 or n_warn_up >= 1:
+            triad_status = (f"ELEVATED (Mesoscale Gradient Active — "
+                            f"{n_elev_up}/{n_total} stations at ELEVATED or above)")
             triad_color = 0xFFA500
+            headline_count = n_elev_up
         else:
             triad_status = "NOMINAL (Regional Isobaric Equilibrium)"
             triad_color = 0x00FF00
+            headline_count = n_elev_up
 
         return {
             "stations": station_evals,
@@ -362,6 +384,8 @@ class WeatherBNBITrigger:
             "triad_color": triad_color,
             "n_live": n_live,
             "n_total": n_total,
+            "severity_counts": severity_counts,
+            "headline_count": headline_count,
             "timestamp": datetime.now(timezone.utc).strftime("%Y-%m-%d %H:%M:%S")
         }
 

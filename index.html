@@ -562,14 +562,34 @@ function compass(deg) {
   return " " + dirs[Math.round(parseFloat(deg) / 22.5) % 16];
 }
 
-function triadStatus(rows) {
+/* Headline recalibration (Tod's ruling, 2026-12-27): the old any-of-19
+   rule headlined CRITICAL on 87% of runs. The headline now needs 3+ live
+   stations at or above the tier (cumulative), matching the bot; below-bar
+   CRITICAL/WARNING floors at ELEVATED, never hidden as NOMINAL. The count
+   shows in the hero. Per-station severities are untouched. */
+function triadCounts(rows) {
   var live = rows.filter(function (r) { return r.stale !== "True"; });
-  if (live.length === 0) return "STALE";
-  var sev = live.map(function (r) { return r.severity; });
-  if (sev.indexOf("CRITICAL") !== -1) return "CRITICAL";
-  if (sev.indexOf("WARNING") !== -1) return "WARNING";
-  if (sev.indexOf("ELEVATED") !== -1) return "ELEVATED";
+  var crit = live.filter(function (r) { return r.severity === "CRITICAL"; }).length;
+  var warnUp = crit + live.filter(function (r) { return r.severity === "WARNING"; }).length;
+  var elevUp = warnUp + live.filter(function (r) { return r.severity === "ELEVATED"; }).length;
+  return { live: live.length, total: rows.length, crit: crit, warnUp: warnUp, elevUp: elevUp };
+}
+
+function triadStatus(rows) {
+  var c = triadCounts(rows);
+  if (c.live === 0) return "STALE";
+  if (c.crit >= 3) return "CRITICAL";
+  if (c.warnUp >= 3) return "WARNING";
+  if (c.elevUp >= 3 || c.warnUp >= 1) return "ELEVATED";
   return "NOMINAL";
+}
+
+function headlineCount(rows, status) {
+  var c = triadCounts(rows);
+  if (status === "CRITICAL") return c.crit;
+  if (status === "WARNING") return c.warnUp;
+  if (status === "ELEVATED") return c.elevUp;
+  return null;
 }
 
 function median(vals) {
@@ -1897,9 +1917,12 @@ function render(latestRun, runList, rowsByRun) {
   html += tempHeaderHTML(rows, runList, rowsByRun, latestRun, staleEstimates);
   /* ---- Hero (requirement A) ---- */
   html += '<section class="status st-' + status + (streak.flipped ? ' flipped' : '') + ' fadein">';
+  var hCount = headlineCount(rows, status);
   html += '<div class="word">' + esc(status) +
+    (hCount !== null ? ' <span class="flipchip">' + hCount + '/' + rows.length + ' stations</span>' : '') +
     (streak.flipped ? '<span class="flipchip">State changed on this run</span>' : '') + '</div>';
-  html += '<div class="meaning">' + esc(TRIAD[status]) + '</div>';
+  html += '<div class="meaning">' + esc(TRIAD[status]) +
+    (hCount !== null ? ' &middot; CRITICAL/WARNING headlines need 3+ live stations' : '') + '</div>';
   html += '<div class="briefing">' + esc(briefingSentence(runList, rowsByRun, series)) + '</div>';
   if (streak.count >= runList.length && runList.length > 1) {
     html += '<div class="heldline">' + esc(status) + ' has held for the entire archive — all ' +
