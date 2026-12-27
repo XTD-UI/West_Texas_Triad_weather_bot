@@ -1,7 +1,7 @@
 {
  "schema": "uniserve-volume/1",
- "cycle_utc": "2026-12-27T00:00Z",
- "generated_utc": "2026-12-27T09:30:15Z",
+ "cycle_utc": "2026-12-27T12:00Z",
+ "generated_utc": "2026-12-27T19:12:25Z",
  "source": "HRRR analysis (model)",
  "stations": [
   {
@@ -94,933 +94,933 @@
   {
    "station": "KROW",
    "level_hpa": 850,
-   "temp_c": 10.2,
-   "wind_ms": 5.6,
-   "wind_dir_deg": 356
+   "temp_c": 2.6,
+   "wind_ms": 9.7,
+   "wind_dir_deg": 186
   },
   {
    "station": "KROW",
    "level_hpa": 700,
-   "temp_c": 1.0,
-   "wind_ms": 12.8,
-   "wind_dir_deg": 325
+   "temp_c": 2.8,
+   "wind_ms": 6.9,
+   "wind_dir_deg": 243
   },
   {
    "station": "KROW",
    "level_hpa": 500,
-   "temp_c": -17.7,
-   "wind_ms": 21.1,
-   "wind_dir_deg": 314
+   "temp_c": -16.3,
+   "wind_ms": 15.8,
+   "wind_dir_deg": 271
   },
   {
    "station": "KROW",
    "level_hpa": 400,
-   "temp_c": -29.9,
-   "wind_ms": 22.8,
-   "wind_dir_deg": 323
+   "temp_c": -26.9,
+   "wind_ms": 23.1,
+   "wind_dir_deg": 277
   },
   {
    "station": "KROW",
    "level_hpa": 300,
-   "temp_c": -39.8,
-   "wind_ms": 52.7,
-   "wind_dir_deg": 297
+   "temp_c": -40.0,
+   "wind_ms": 43.6,
+   "wind_dir_deg": 281
   },
   {
    "station": "KROW",
-   "level_hpa": 250,
-   "temp_c": -44.8,
-   "wind_ms": 63.6,
-   "wind_dir_deg": 289
-  },
-  {
-   "station": "KROW",
-   "level_hpa": 200,
-   "temp_c": -50.7,
-   "wind_ms": 61.2,
-   "wind_dir_deg": 294
-  },
-  {
-   "station": "KCVS",
-   "level_hpa": 850,
-   "temp_c": 8.0,
-   "wind_ms": 7.1,
-   "wind_dir_deg": 22
-  },
-  {
-   "station": "KCVS",
-   "level_hpa": 700,
-   "temp_c": -4.0,
-   "wind_ms": 13.6,
-   "wind_dir_deg": 325
-  },
-  {
-   "station": "KCVS",
-   "level_hpa": 500,
-   "temp_c": -18.0,
-   "wind_ms": 26.6,
-   "wind_dir_deg": 327
-  },
-  {
-   "station": "KCVS",
-   "level_hpa": 400,
-   "temp_c": -31.1,
-   "wind_ms": 29.4,
-   "wind_dir_deg": 325
-  },
-  {
-   "station": "KCVS",
-   "level_hpa": 300,
-   "temp_c": -42.6,
-   "wind_ms": 45.7,
-   "wind_dir_deg": 303
-  },
-  {
-   "station": "KCVS",
-   "level_hpa": 250,
-   "temp_c": -46.7,
-   "wind_ms": 65.9,
-   "wind_dir_deg": 295
-  },
-  {
-   "station": "KCVS",
-   "level_hpa": 200,
-   "temp_c": -51.8,
-   "wind_ms": 59.3,
-   "wind_dir_deg": 299
-  },
-  {
-   "station": "KPPA",
-   "level_hpa": 850,
-   "temp_c": 2.5,
-   "wind_ms": 18.5,
-   "wind_dir_deg": 350
-  },
-  {
-   "station": "KPPA",
-   "level_hpa": 700,
-   "temp_c": -8.1,
-   "wind_ms": 19.1,
-   "wind_dir_deg": 336
-  },
-  {
-   "station": "KPPA",
-   "level_hpa": 500,
-   "temp_c": -20.0,
-   "wind_ms": 38.9,
-   "wind_dir_deg": 335
-  },
-  {
-   "station": "KPPA",
-   "level_hpa": 400,
-   "temp_c": -32.7,
-   "wind_ms": 39.7,
-   "wind_dir_deg": 339
-  },
-  {
-   "station": "KPPA",
-   "level_hpa": 300,
-   "temp_c": -45.2,
-   "wind_ms": 45.1,
-   "wind_dir_deg": 312
-  },
-  {
-   "station": "KPPA",
-   "level_hpa": 250,
-   "temp_c": -46.5,
-   "wind_ms": 60.8,
-   "wind_dir_deg": 304
-  },
-  {
-   "station": "KPPA",
-   "level_hpa": 200,
-   "temp_c": -51.3,
-   "wind_ms": 54.4,
-   "wind_dir_deg": 290
-  },
-  {
-   "station": "KAMA",
-   "level_hpa": 850,
-   "temp_c": 4.5,
-   "wind_ms": 15.7,
-   "wind_dir_deg": 350
-  },
-  {
-   "station": "KAMA",
-   "level_hpa": 700,
-   "temp_c": -7.8,
-   "wind_ms": 19.4,
-   "wind_dir_deg": 340
-  },
-  {
-   "station": "KAMA",
-   "level_hpa": 500,
-   "temp_c": -18.9,
-   "wind_ms": 34.3,
-   "wind_dir_deg": 332
-  },
-  {
-   "station": "KAMA",
-   "level_hpa": 400,
-   "temp_c": -32.3,
-   "wind_ms": 35.3,
-   "wind_dir_deg": 339
-  },
-  {
-   "station": "KAMA",
-   "level_hpa": 300,
-   "temp_c": -45.6,
-   "wind_ms": 43.2,
-   "wind_dir_deg": 307
-  },
-  {
-   "station": "KAMA",
    "level_hpa": 250,
    "temp_c": -47.5,
-   "wind_ms": 64.5,
-   "wind_dir_deg": 299
-  },
-  {
-   "station": "KAMA",
-   "level_hpa": 200,
-   "temp_c": -52.8,
-   "wind_ms": 55.2,
-   "wind_dir_deg": 296
-  },
-  {
-   "station": "KCNM",
-   "level_hpa": 850,
-   "temp_c": 9.1,
-   "wind_ms": 6.5,
-   "wind_dir_deg": 12
-  },
-  {
-   "station": "KCNM",
-   "level_hpa": 700,
-   "temp_c": 2.7,
-   "wind_ms": 14.4,
-   "wind_dir_deg": 322
-  },
-  {
-   "station": "KCNM",
-   "level_hpa": 500,
-   "temp_c": -17.0,
-   "wind_ms": 20.7,
-   "wind_dir_deg": 316
-  },
-  {
-   "station": "KCNM",
-   "level_hpa": 400,
-   "temp_c": -27.9,
-   "wind_ms": 30.6,
-   "wind_dir_deg": 308
-  },
-  {
-   "station": "KCNM",
-   "level_hpa": 300,
-   "temp_c": -38.3,
-   "wind_ms": 53.6,
-   "wind_dir_deg": 291
-  },
-  {
-   "station": "KCNM",
-   "level_hpa": 250,
-   "temp_c": -44.0,
-   "wind_ms": 63.3,
-   "wind_dir_deg": 287
-  },
-  {
-   "station": "KCNM",
-   "level_hpa": 200,
-   "temp_c": -50.3,
    "wind_ms": 57.5,
-   "wind_dir_deg": 291
+   "wind_dir_deg": 282
   },
   {
-   "station": "KHOB",
-   "level_hpa": 850,
-   "temp_c": 8.3,
-   "wind_ms": 8.2,
-   "wind_dir_deg": 2
-  },
-  {
-   "station": "KHOB",
-   "level_hpa": 700,
-   "temp_c": 1.9,
-   "wind_ms": 18.3,
-   "wind_dir_deg": 325
-  },
-  {
-   "station": "KHOB",
-   "level_hpa": 500,
-   "temp_c": -17.7,
-   "wind_ms": 23.0,
-   "wind_dir_deg": 309
-  },
-  {
-   "station": "KHOB",
-   "level_hpa": 400,
-   "temp_c": -29.8,
-   "wind_ms": 26.0,
-   "wind_dir_deg": 319
-  },
-  {
-   "station": "KHOB",
-   "level_hpa": 300,
-   "temp_c": -38.2,
-   "wind_ms": 57.8,
-   "wind_dir_deg": 292
-  },
-  {
-   "station": "KHOB",
-   "level_hpa": 250,
-   "temp_c": -43.4,
-   "wind_ms": 64.0,
-   "wind_dir_deg": 290
-  },
-  {
-   "station": "KHOB",
+   "station": "KROW",
    "level_hpa": 200,
-   "temp_c": -50.0,
-   "wind_ms": 58.9,
-   "wind_dir_deg": 293
-  },
-  {
-   "station": "KINK",
-   "level_hpa": 850,
-   "temp_c": 9.1,
-   "wind_ms": 9.2,
-   "wind_dir_deg": 6
-  },
-  {
-   "station": "KINK",
-   "level_hpa": 700,
-   "temp_c": 3.0,
-   "wind_ms": 17.2,
-   "wind_dir_deg": 320
-  },
-  {
-   "station": "KINK",
-   "level_hpa": 500,
-   "temp_c": -17.1,
-   "wind_ms": 21.4,
-   "wind_dir_deg": 313
-  },
-  {
-   "station": "KINK",
-   "level_hpa": 400,
-   "temp_c": -27.0,
-   "wind_ms": 34.2,
-   "wind_dir_deg": 304
-  },
-  {
-   "station": "KINK",
-   "level_hpa": 300,
-   "temp_c": -37.4,
-   "wind_ms": 56.9,
-   "wind_dir_deg": 291
-  },
-  {
-   "station": "KINK",
-   "level_hpa": 250,
-   "temp_c": -43.2,
-   "wind_ms": 62.8,
+   "temp_c": -54.4,
+   "wind_ms": 55.8,
    "wind_dir_deg": 284
   },
   {
+   "station": "KCVS",
+   "level_hpa": 850,
+   "temp_c": 2.8,
+   "wind_ms": 6.1,
+   "wind_dir_deg": 204
+  },
+  {
+   "station": "KCVS",
+   "level_hpa": 700,
+   "temp_c": 2.5,
+   "wind_ms": 6.2,
+   "wind_dir_deg": 262
+  },
+  {
+   "station": "KCVS",
+   "level_hpa": 500,
+   "temp_c": -17.4,
+   "wind_ms": 16.1,
+   "wind_dir_deg": 280
+  },
+  {
+   "station": "KCVS",
+   "level_hpa": 400,
+   "temp_c": -28.3,
+   "wind_ms": 25.0,
+   "wind_dir_deg": 278
+  },
+  {
+   "station": "KCVS",
+   "level_hpa": 300,
+   "temp_c": -41.1,
+   "wind_ms": 46.1,
+   "wind_dir_deg": 286
+  },
+  {
+   "station": "KCVS",
+   "level_hpa": 250,
+   "temp_c": -47.7,
+   "wind_ms": 55.2,
+   "wind_dir_deg": 284
+  },
+  {
+   "station": "KCVS",
+   "level_hpa": 200,
+   "temp_c": -54.8,
+   "wind_ms": 53.1,
+   "wind_dir_deg": 288
+  },
+  {
+   "station": "KPPA",
+   "level_hpa": 850,
+   "temp_c": 4.8,
+   "wind_ms": 4.4,
+   "wind_dir_deg": 322
+  },
+  {
+   "station": "KPPA",
+   "level_hpa": 700,
+   "temp_c": -0.2,
+   "wind_ms": 8.2,
+   "wind_dir_deg": 311
+  },
+  {
+   "station": "KPPA",
+   "level_hpa": 500,
+   "temp_c": -18.0,
+   "wind_ms": 19.1,
+   "wind_dir_deg": 297
+  },
+  {
+   "station": "KPPA",
+   "level_hpa": 400,
+   "temp_c": -29.8,
+   "wind_ms": 27.2,
+   "wind_dir_deg": 290
+  },
+  {
+   "station": "KPPA",
+   "level_hpa": 300,
+   "temp_c": -44.7,
+   "wind_ms": 39.1,
+   "wind_dir_deg": 302
+  },
+  {
+   "station": "KPPA",
+   "level_hpa": 250,
+   "temp_c": -49.8,
+   "wind_ms": 53.9,
+   "wind_dir_deg": 292
+  },
+  {
+   "station": "KPPA",
+   "level_hpa": 200,
+   "temp_c": -57.0,
+   "wind_ms": 52.3,
+   "wind_dir_deg": 288
+  },
+  {
+   "station": "KAMA",
+   "level_hpa": 850,
+   "temp_c": 4.7,
+   "wind_ms": 1.9,
+   "wind_dir_deg": 296
+  },
+  {
+   "station": "KAMA",
+   "level_hpa": 700,
+   "temp_c": 0.9,
+   "wind_ms": 7.9,
+   "wind_dir_deg": 298
+  },
+  {
+   "station": "KAMA",
+   "level_hpa": 500,
+   "temp_c": -17.8,
+   "wind_ms": 17.8,
+   "wind_dir_deg": 290
+  },
+  {
+   "station": "KAMA",
+   "level_hpa": 400,
+   "temp_c": -29.2,
+   "wind_ms": 26.2,
+   "wind_dir_deg": 287
+  },
+  {
+   "station": "KAMA",
+   "level_hpa": 300,
+   "temp_c": -43.9,
+   "wind_ms": 43.0,
+   "wind_dir_deg": 296
+  },
+  {
+   "station": "KAMA",
+   "level_hpa": 250,
+   "temp_c": -48.4,
+   "wind_ms": 55.9,
+   "wind_dir_deg": 289
+  },
+  {
+   "station": "KAMA",
+   "level_hpa": 200,
+   "temp_c": -56.4,
+   "wind_ms": 50.4,
+   "wind_dir_deg": 288
+  },
+  {
+   "station": "KCNM",
+   "level_hpa": 850,
+   "temp_c": 3.5,
+   "wind_ms": 8.6,
+   "wind_dir_deg": 161
+  },
+  {
+   "station": "KCNM",
+   "level_hpa": 700,
+   "temp_c": 3.1,
+   "wind_ms": 6.2,
+   "wind_dir_deg": 233
+  },
+  {
+   "station": "KCNM",
+   "level_hpa": 500,
+   "temp_c": -15.6,
+   "wind_ms": 14.1,
+   "wind_dir_deg": 275
+  },
+  {
+   "station": "KCNM",
+   "level_hpa": 400,
+   "temp_c": -25.5,
+   "wind_ms": 23.8,
+   "wind_dir_deg": 284
+  },
+  {
+   "station": "KCNM",
+   "level_hpa": 300,
+   "temp_c": -38.4,
+   "wind_ms": 44.7,
+   "wind_dir_deg": 282
+  },
+  {
+   "station": "KCNM",
+   "level_hpa": 250,
+   "temp_c": -46.5,
+   "wind_ms": 54.6,
+   "wind_dir_deg": 281
+  },
+  {
+   "station": "KCNM",
+   "level_hpa": 200,
+   "temp_c": -54.2,
+   "wind_ms": 53.4,
+   "wind_dir_deg": 284
+  },
+  {
+   "station": "KHOB",
+   "level_hpa": 850,
+   "temp_c": 4.5,
+   "wind_ms": 4.8,
+   "wind_dir_deg": 148
+  },
+  {
+   "station": "KHOB",
+   "level_hpa": 700,
+   "temp_c": 2.9,
+   "wind_ms": 3.8,
+   "wind_dir_deg": 250
+  },
+  {
+   "station": "KHOB",
+   "level_hpa": 500,
+   "temp_c": -15.8,
+   "wind_ms": 15.9,
+   "wind_dir_deg": 282
+  },
+  {
+   "station": "KHOB",
+   "level_hpa": 400,
+   "temp_c": -26.1,
+   "wind_ms": 24.4,
+   "wind_dir_deg": 289
+  },
+  {
+   "station": "KHOB",
+   "level_hpa": 300,
+   "temp_c": -38.9,
+   "wind_ms": 44.4,
+   "wind_dir_deg": 284
+  },
+  {
+   "station": "KHOB",
+   "level_hpa": 250,
+   "temp_c": -46.8,
+   "wind_ms": 55.9,
+   "wind_dir_deg": 284
+  },
+  {
+   "station": "KHOB",
+   "level_hpa": 200,
+   "temp_c": -54.2,
+   "wind_ms": 53.3,
+   "wind_dir_deg": 286
+  },
+  {
+   "station": "KINK",
+   "level_hpa": 850,
+   "temp_c": 4.3,
+   "wind_ms": 5.1,
+   "wind_dir_deg": 130
+  },
+  {
+   "station": "KINK",
+   "level_hpa": 700,
+   "temp_c": 3.4,
+   "wind_ms": 3.8,
+   "wind_dir_deg": 251
+  },
+  {
+   "station": "KINK",
+   "level_hpa": 500,
+   "temp_c": -14.8,
+   "wind_ms": 13.8,
+   "wind_dir_deg": 286
+  },
+  {
+   "station": "KINK",
+   "level_hpa": 400,
+   "temp_c": -24.7,
+   "wind_ms": 24.4,
+   "wind_dir_deg": 288
+  },
+  {
+   "station": "KINK",
+   "level_hpa": 300,
+   "temp_c": -37.9,
+   "wind_ms": 45.3,
+   "wind_dir_deg": 285
+  },
+  {
+   "station": "KINK",
+   "level_hpa": 250,
+   "temp_c": -45.9,
+   "wind_ms": 53.4,
+   "wind_dir_deg": 282
+  },
+  {
    "station": "KINK",
    "level_hpa": 200,
-   "temp_c": -49.7,
-   "wind_ms": 55.6,
-   "wind_dir_deg": 291
+   "temp_c": -53.9,
+   "wind_ms": 51.1,
+   "wind_dir_deg": 285
   },
   {
    "station": "KPVW",
    "level_hpa": 850,
-   "temp_c": 5.1,
-   "wind_ms": 16.2,
-   "wind_dir_deg": 350
+   "temp_c": 4.6,
+   "wind_ms": 1.3,
+   "wind_dir_deg": 54
   },
   {
    "station": "KPVW",
    "level_hpa": 700,
-   "temp_c": -4.6,
-   "wind_ms": 23.4,
-   "wind_dir_deg": 336
+   "temp_c": 1.6,
+   "wind_ms": 6.2,
+   "wind_dir_deg": 302
   },
   {
    "station": "KPVW",
    "level_hpa": 500,
-   "temp_c": -18.2,
-   "wind_ms": 30.0,
-   "wind_dir_deg": 328
+   "temp_c": -16.7,
+   "wind_ms": 17.4,
+   "wind_dir_deg": 285
   },
   {
    "station": "KPVW",
    "level_hpa": 400,
-   "temp_c": -31.5,
-   "wind_ms": 31.3,
-   "wind_dir_deg": 320
+   "temp_c": -28.4,
+   "wind_ms": 24.4,
+   "wind_dir_deg": 288
   },
   {
    "station": "KPVW",
    "level_hpa": 300,
-   "temp_c": -42.2,
-   "wind_ms": 49.5,
-   "wind_dir_deg": 300
+   "temp_c": -41.0,
+   "wind_ms": 47.2,
+   "wind_dir_deg": 290
   },
   {
    "station": "KPVW",
    "level_hpa": 250,
-   "temp_c": -45.6,
-   "wind_ms": 67.1,
-   "wind_dir_deg": 296
+   "temp_c": -47.8,
+   "wind_ms": 55.3,
+   "wind_dir_deg": 288
   },
   {
    "station": "KPVW",
    "level_hpa": 200,
-   "temp_c": -51.5,
-   "wind_ms": 53.4,
-   "wind_dir_deg": 296
+   "temp_c": -55.6,
+   "wind_ms": 53.1,
+   "wind_dir_deg": 290
   },
   {
    "station": "KCDS",
    "level_hpa": 850,
    "temp_c": 3.8,
-   "wind_ms": 22.0,
-   "wind_dir_deg": 347
+   "wind_ms": 8.3,
+   "wind_dir_deg": 348
   },
   {
    "station": "KCDS",
    "level_hpa": 700,
-   "temp_c": -6.0,
-   "wind_ms": 19.7,
-   "wind_dir_deg": 332
+   "temp_c": 0.3,
+   "wind_ms": 10.5,
+   "wind_dir_deg": 333
   },
   {
    "station": "KCDS",
    "level_hpa": 500,
-   "temp_c": -19.3,
-   "wind_ms": 40.7,
-   "wind_dir_deg": 330
-  },
-  {
-   "station": "KCDS",
-   "level_hpa": 400,
-   "temp_c": -32.1,
-   "wind_ms": 40.8,
-   "wind_dir_deg": 323
-  },
-  {
-   "station": "KCDS",
-   "level_hpa": 300,
-   "temp_c": -40.3,
-   "wind_ms": 55.2,
-   "wind_dir_deg": 300
-  },
-  {
-   "station": "KCDS",
-   "level_hpa": 250,
-   "temp_c": -45.3,
-   "wind_ms": 67.4,
-   "wind_dir_deg": 301
-  },
-  {
-   "station": "KCDS",
-   "level_hpa": 200,
-   "temp_c": -51.7,
-   "wind_ms": 49.6,
-   "wind_dir_deg": 290
-  },
-  {
-   "station": "KLBB",
-   "level_hpa": 850,
-   "temp_c": 5.5,
-   "wind_ms": 15.0,
-   "wind_dir_deg": 351
-  },
-  {
-   "station": "KLBB",
-   "level_hpa": 700,
-   "temp_c": -4.3,
-   "wind_ms": 21.7,
-   "wind_dir_deg": 337
-  },
-  {
-   "station": "KLBB",
-   "level_hpa": 500,
-   "temp_c": -17.9,
-   "wind_ms": 29.7,
-   "wind_dir_deg": 320
-  },
-  {
-   "station": "KLBB",
-   "level_hpa": 400,
-   "temp_c": -30.8,
-   "wind_ms": 31.8,
-   "wind_dir_deg": 316
-  },
-  {
-   "station": "KLBB",
-   "level_hpa": 300,
-   "temp_c": -40.2,
-   "wind_ms": 53.0,
-   "wind_dir_deg": 298
-  },
-  {
-   "station": "KLBB",
-   "level_hpa": 250,
-   "temp_c": -44.8,
-   "wind_ms": 66.0,
-   "wind_dir_deg": 295
-  },
-  {
-   "station": "KLBB",
-   "level_hpa": 200,
-   "temp_c": -50.9,
-   "wind_ms": 54.7,
-   "wind_dir_deg": 295
-  },
-  {
-   "station": "KLLN",
-   "level_hpa": 850,
-   "temp_c": 6.2,
-   "wind_ms": 11.8,
-   "wind_dir_deg": 357
-  },
-  {
-   "station": "KLLN",
-   "level_hpa": 700,
-   "temp_c": -2.8,
-   "wind_ms": 19.8,
-   "wind_dir_deg": 331
-  },
-  {
-   "station": "KLLN",
-   "level_hpa": 500,
-   "temp_c": -17.9,
-   "wind_ms": 29.2,
-   "wind_dir_deg": 317
-  },
-  {
-   "station": "KLLN",
-   "level_hpa": 400,
-   "temp_c": -30.5,
-   "wind_ms": 31.5,
-   "wind_dir_deg": 319
-  },
-  {
-   "station": "KLLN",
-   "level_hpa": 300,
-   "temp_c": -39.5,
-   "wind_ms": 54.3,
-   "wind_dir_deg": 298
-  },
-  {
-   "station": "KLLN",
-   "level_hpa": 250,
-   "temp_c": -44.6,
-   "wind_ms": 65.5,
-   "wind_dir_deg": 295
-  },
-  {
-   "station": "KLLN",
-   "level_hpa": 200,
-   "temp_c": -50.7,
-   "wind_ms": 56.4,
-   "wind_dir_deg": 297
-  },
-  {
-   "station": "KLUV",
-   "level_hpa": 850,
-   "temp_c": 6.2,
-   "wind_ms": 14.7,
-   "wind_dir_deg": 356
-  },
-  {
-   "station": "KLUV",
-   "level_hpa": 700,
-   "temp_c": -1.6,
-   "wind_ms": 21.5,
-   "wind_dir_deg": 328
-  },
-  {
-   "station": "KLUV",
-   "level_hpa": 500,
-   "temp_c": -17.5,
-   "wind_ms": 29.2,
-   "wind_dir_deg": 312
-  },
-  {
-   "station": "KLUV",
-   "level_hpa": 400,
-   "temp_c": -30.2,
-   "wind_ms": 30.3,
-   "wind_dir_deg": 311
-  },
-  {
-   "station": "KLUV",
-   "level_hpa": 300,
-   "temp_c": -37.7,
-   "wind_ms": 60.3,
-   "wind_dir_deg": 294
-  },
-  {
-   "station": "KLUV",
-   "level_hpa": 250,
-   "temp_c": -42.6,
-   "wind_ms": 63.1,
-   "wind_dir_deg": 292
-  },
-  {
-   "station": "KLUV",
-   "level_hpa": 200,
-   "temp_c": -50.2,
-   "wind_ms": 56.4,
-   "wind_dir_deg": 294
-  },
-  {
-   "station": "KSNK",
-   "level_hpa": 850,
-   "temp_c": 6.2,
-   "wind_ms": 16.4,
-   "wind_dir_deg": 352
-  },
-  {
-   "station": "KSNK",
-   "level_hpa": 700,
-   "temp_c": -4.1,
-   "wind_ms": 20.2,
-   "wind_dir_deg": 341
-  },
-  {
-   "station": "KSNK",
-   "level_hpa": 500,
-   "temp_c": -17.4,
-   "wind_ms": 33.2,
-   "wind_dir_deg": 313
-  },
-  {
-   "station": "KSNK",
-   "level_hpa": 400,
-   "temp_c": -30.3,
-   "wind_ms": 35.1,
-   "wind_dir_deg": 307
-  },
-  {
-   "station": "KSNK",
-   "level_hpa": 300,
-   "temp_c": -37.2,
-   "wind_ms": 61.3,
-   "wind_dir_deg": 295
-  },
-  {
-   "station": "KSNK",
-   "level_hpa": 250,
-   "temp_c": -42.5,
-   "wind_ms": 62.8,
-   "wind_dir_deg": 291
-  },
-  {
-   "station": "KSNK",
-   "level_hpa": 200,
-   "temp_c": -50.3,
-   "wind_ms": 55.8,
-   "wind_dir_deg": 293
-  },
-  {
-   "station": "KBPG",
-   "level_hpa": 850,
-   "temp_c": 6.5,
-   "wind_ms": 16.1,
-   "wind_dir_deg": 353
-  },
-  {
-   "station": "KBPG",
-   "level_hpa": 700,
-   "temp_c": -0.5,
-   "wind_ms": 23.0,
-   "wind_dir_deg": 331
-  },
-  {
-   "station": "KBPG",
-   "level_hpa": 500,
-   "temp_c": -17.4,
-   "wind_ms": 27.6,
-   "wind_dir_deg": 310
-  },
-  {
-   "station": "KBPG",
-   "level_hpa": 400,
-   "temp_c": -29.4,
-   "wind_ms": 31.9,
-   "wind_dir_deg": 305
-  },
-  {
-   "station": "KBPG",
-   "level_hpa": 300,
-   "temp_c": -37.2,
-   "wind_ms": 60.4,
-   "wind_dir_deg": 291
-  },
-  {
-   "station": "KBPG",
-   "level_hpa": 250,
-   "temp_c": -41.8,
-   "wind_ms": 63.0,
-   "wind_dir_deg": 290
-  },
-  {
-   "station": "KBPG",
-   "level_hpa": 200,
-   "temp_c": -50.0,
-   "wind_ms": 56.1,
-   "wind_dir_deg": 292
-  },
-  {
-   "station": "KDYS",
-   "level_hpa": 850,
-   "temp_c": 6.2,
-   "wind_ms": 18.4,
-   "wind_dir_deg": 343
-  },
-  {
-   "station": "KDYS",
-   "level_hpa": 700,
-   "temp_c": -4.4,
-   "wind_ms": 19.9,
-   "wind_dir_deg": 334
-  },
-  {
-   "station": "KDYS",
-   "level_hpa": 500,
-   "temp_c": -17.4,
-   "wind_ms": 35.9,
-   "wind_dir_deg": 309
-  },
-  {
-   "station": "KDYS",
-   "level_hpa": 400,
-   "temp_c": -29.8,
-   "wind_ms": 39.9,
-   "wind_dir_deg": 301
-  },
-  {
-   "station": "KDYS",
-   "level_hpa": 300,
-   "temp_c": -36.0,
-   "wind_ms": 62.6,
-   "wind_dir_deg": 293
-  },
-  {
-   "station": "KDYS",
-   "level_hpa": 250,
-   "temp_c": -42.0,
-   "wind_ms": 60.7,
-   "wind_dir_deg": 291
-  },
-  {
-   "station": "KDYS",
-   "level_hpa": 200,
-   "temp_c": -51.0,
-   "wind_ms": 51.9,
-   "wind_dir_deg": 290
-  },
-  {
-   "station": "KSJT",
-   "level_hpa": 850,
-   "temp_c": 7.7,
-   "wind_ms": 14.7,
-   "wind_dir_deg": 346
-  },
-  {
-   "station": "KSJT",
-   "level_hpa": 700,
-   "temp_c": 0.9,
-   "wind_ms": 21.8,
-   "wind_dir_deg": 329
-  },
-  {
-   "station": "KSJT",
-   "level_hpa": 500,
-   "temp_c": -17.2,
-   "wind_ms": 26.7,
-   "wind_dir_deg": 304
-  },
-  {
-   "station": "KSJT",
-   "level_hpa": 400,
-   "temp_c": -26.8,
-   "wind_ms": 38.4,
+   "temp_c": -17.0,
+   "wind_ms": 20.0,
    "wind_dir_deg": 296
   },
   {
+   "station": "KCDS",
+   "level_hpa": 400,
+   "temp_c": -29.4,
+   "wind_ms": 25.6,
+   "wind_dir_deg": 297
+  },
+  {
+   "station": "KCDS",
+   "level_hpa": 300,
+   "temp_c": -42.8,
+   "wind_ms": 46.3,
+   "wind_dir_deg": 298
+  },
+  {
+   "station": "KCDS",
+   "level_hpa": 250,
+   "temp_c": -48.1,
+   "wind_ms": 56.1,
+   "wind_dir_deg": 291
+  },
+  {
+   "station": "KCDS",
+   "level_hpa": 200,
+   "temp_c": -56.3,
+   "wind_ms": 52.3,
+   "wind_dir_deg": 290
+  },
+  {
+   "station": "KLBB",
+   "level_hpa": 850,
+   "temp_c": 5.0,
+   "wind_ms": 2.8,
+   "wind_dir_deg": 54
+  },
+  {
+   "station": "KLBB",
+   "level_hpa": 700,
+   "temp_c": 1.9,
+   "wind_ms": 5.2,
+   "wind_dir_deg": 300
+  },
+  {
+   "station": "KLBB",
+   "level_hpa": 500,
+   "temp_c": -16.4,
+   "wind_ms": 16.7,
+   "wind_dir_deg": 286
+  },
+  {
+   "station": "KLBB",
+   "level_hpa": 400,
+   "temp_c": -28.0,
+   "wind_ms": 23.5,
+   "wind_dir_deg": 288
+  },
+  {
+   "station": "KLBB",
+   "level_hpa": 300,
+   "temp_c": -40.0,
+   "wind_ms": 48.0,
+   "wind_dir_deg": 288
+  },
+  {
+   "station": "KLBB",
+   "level_hpa": 250,
+   "temp_c": -47.6,
+   "wind_ms": 56.4,
+   "wind_dir_deg": 288
+  },
+  {
+   "station": "KLBB",
+   "level_hpa": 200,
+   "temp_c": -54.9,
+   "wind_ms": 54.0,
+   "wind_dir_deg": 290
+  },
+  {
+   "station": "KLLN",
+   "level_hpa": 850,
+   "temp_c": 5.5,
+   "wind_ms": 1.6,
+   "wind_dir_deg": 72
+  },
+  {
+   "station": "KLLN",
+   "level_hpa": 700,
+   "temp_c": 1.9,
+   "wind_ms": 5.1,
+   "wind_dir_deg": 271
+  },
+  {
+   "station": "KLLN",
+   "level_hpa": 500,
+   "temp_c": -16.4,
+   "wind_ms": 16.2,
+   "wind_dir_deg": 284
+  },
+  {
+   "station": "KLLN",
+   "level_hpa": 400,
+   "temp_c": -27.6,
+   "wind_ms": 23.4,
+   "wind_dir_deg": 287
+  },
+  {
+   "station": "KLLN",
+   "level_hpa": 300,
+   "temp_c": -39.8,
+   "wind_ms": 46.9,
+   "wind_dir_deg": 286
+  },
+  {
+   "station": "KLLN",
+   "level_hpa": 250,
+   "temp_c": -47.6,
+   "wind_ms": 56.4,
+   "wind_dir_deg": 287
+  },
+  {
+   "station": "KLLN",
+   "level_hpa": 200,
+   "temp_c": -54.6,
+   "wind_ms": 53.8,
+   "wind_dir_deg": 289
+  },
+  {
+   "station": "KLUV",
+   "level_hpa": 850,
+   "temp_c": 5.0,
+   "wind_ms": 5.2,
+   "wind_dir_deg": 51
+  },
+  {
+   "station": "KLUV",
+   "level_hpa": 700,
+   "temp_c": 2.4,
+   "wind_ms": 4.6,
+   "wind_dir_deg": 305
+  },
+  {
+   "station": "KLUV",
+   "level_hpa": 500,
+   "temp_c": -15.5,
+   "wind_ms": 15.4,
+   "wind_dir_deg": 289
+  },
+  {
+   "station": "KLUV",
+   "level_hpa": 400,
+   "temp_c": -26.6,
+   "wind_ms": 23.9,
+   "wind_dir_deg": 293
+  },
+  {
+   "station": "KLUV",
+   "level_hpa": 300,
+   "temp_c": -39.2,
+   "wind_ms": 45.6,
+   "wind_dir_deg": 286
+  },
+  {
+   "station": "KLUV",
+   "level_hpa": 250,
+   "temp_c": -46.9,
+   "wind_ms": 56.9,
+   "wind_dir_deg": 287
+  },
+  {
+   "station": "KLUV",
+   "level_hpa": 200,
+   "temp_c": -54.4,
+   "wind_ms": 53.9,
+   "wind_dir_deg": 288
+  },
+  {
+   "station": "KSNK",
+   "level_hpa": 850,
+   "temp_c": 4.6,
+   "wind_ms": 8.1,
+   "wind_dir_deg": 17
+  },
+  {
+   "station": "KSNK",
+   "level_hpa": 700,
+   "temp_c": 1.7,
+   "wind_ms": 7.8,
+   "wind_dir_deg": 333
+  },
+  {
+   "station": "KSNK",
+   "level_hpa": 500,
+   "temp_c": -15.5,
+   "wind_ms": 16.5,
+   "wind_dir_deg": 294
+  },
+  {
+   "station": "KSNK",
+   "level_hpa": 400,
+   "temp_c": -27.0,
+   "wind_ms": 23.1,
+   "wind_dir_deg": 297
+  },
+  {
+   "station": "KSNK",
+   "level_hpa": 300,
+   "temp_c": -39.1,
+   "wind_ms": 47.8,
+   "wind_dir_deg": 288
+  },
+  {
+   "station": "KSNK",
+   "level_hpa": 250,
+   "temp_c": -46.9,
+   "wind_ms": 58.1,
+   "wind_dir_deg": 289
+  },
+  {
+   "station": "KSNK",
+   "level_hpa": 200,
+   "temp_c": -54.2,
+   "wind_ms": 54.3,
+   "wind_dir_deg": 289
+  },
+  {
+   "station": "KBPG",
+   "level_hpa": 850,
+   "temp_c": 5.2,
+   "wind_ms": 7.2,
+   "wind_dir_deg": 34
+  },
+  {
+   "station": "KBPG",
+   "level_hpa": 700,
+   "temp_c": 2.5,
+   "wind_ms": 5.0,
+   "wind_dir_deg": 316
+  },
+  {
+   "station": "KBPG",
+   "level_hpa": 500,
+   "temp_c": -15.1,
+   "wind_ms": 15.0,
+   "wind_dir_deg": 292
+  },
+  {
+   "station": "KBPG",
+   "level_hpa": 400,
+   "temp_c": -25.9,
+   "wind_ms": 24.1,
+   "wind_dir_deg": 297
+  },
+  {
+   "station": "KBPG",
+   "level_hpa": 300,
+   "temp_c": -38.6,
+   "wind_ms": 46.0,
+   "wind_dir_deg": 288
+  },
+  {
+   "station": "KBPG",
+   "level_hpa": 250,
+   "temp_c": -46.4,
+   "wind_ms": 56.8,
+   "wind_dir_deg": 285
+  },
+  {
+   "station": "KBPG",
+   "level_hpa": 200,
+   "temp_c": -54.2,
+   "wind_ms": 53.3,
+   "wind_dir_deg": 287
+  },
+  {
+   "station": "KDYS",
+   "level_hpa": 850,
+   "temp_c": 3.5,
+   "wind_ms": 11.3,
+   "wind_dir_deg": 4
+  },
+  {
+   "station": "KDYS",
+   "level_hpa": 700,
+   "temp_c": 2.1,
+   "wind_ms": 12.3,
+   "wind_dir_deg": 340
+  },
+  {
+   "station": "KDYS",
+   "level_hpa": 500,
+   "temp_c": -15.5,
+   "wind_ms": 17.1,
+   "wind_dir_deg": 299
+  },
+  {
+   "station": "KDYS",
+   "level_hpa": 400,
+   "temp_c": -27.4,
+   "wind_ms": 24.5,
+   "wind_dir_deg": 308
+  },
+  {
+   "station": "KDYS",
+   "level_hpa": 300,
+   "temp_c": -38.8,
+   "wind_ms": 50.3,
+   "wind_dir_deg": 289
+  },
+  {
+   "station": "KDYS",
+   "level_hpa": 250,
+   "temp_c": -46.6,
+   "wind_ms": 58.8,
+   "wind_dir_deg": 290
+  },
+  {
+   "station": "KDYS",
+   "level_hpa": 200,
+   "temp_c": -53.9,
+   "wind_ms": 53.8,
+   "wind_dir_deg": 290
+  },
+  {
+   "station": "KSJT",
+   "level_hpa": 850,
+   "temp_c": 4.6,
+   "wind_ms": 11.6,
+   "wind_dir_deg": 18
+  },
+  {
+   "station": "KSJT",
+   "level_hpa": 700,
+   "temp_c": 2.7,
+   "wind_ms": 8.4,
+   "wind_dir_deg": 336
+  },
+  {
+   "station": "KSJT",
+   "level_hpa": 500,
+   "temp_c": -14.9,
+   "wind_ms": 14.1,
+   "wind_dir_deg": 300
+  },
+  {
+   "station": "KSJT",
+   "level_hpa": 400,
+   "temp_c": -25.1,
+   "wind_ms": 24.7,
+   "wind_dir_deg": 302
+  },
+  {
    "station": "KSJT",
    "level_hpa": 300,
-   "temp_c": -35.5,
-   "wind_ms": 61.7,
-   "wind_dir_deg": 291
+   "temp_c": -37.8,
+   "wind_ms": 48.2,
+   "wind_dir_deg": 288
   },
   {
    "station": "KSJT",
    "level_hpa": 250,
-   "temp_c": -41.6,
-   "wind_ms": 60.7,
+   "temp_c": -45.3,
+   "wind_ms": 56.0,
    "wind_dir_deg": 284
   },
   {
    "station": "KSJT",
    "level_hpa": 200,
-   "temp_c": -49.6,
-   "wind_ms": 54.6,
-   "wind_dir_deg": 293
+   "temp_c": -53.3,
+   "wind_ms": 51.5,
+   "wind_dir_deg": 287
   },
   {
    "station": "KMAF",
    "level_hpa": 850,
-   "temp_c": 7.7,
-   "wind_ms": 12.7,
-   "wind_dir_deg": 358
+   "temp_c": 5.6,
+   "wind_ms": 6.5,
+   "wind_dir_deg": 63
   },
   {
    "station": "KMAF",
    "level_hpa": 700,
-   "temp_c": 3.5,
-   "wind_ms": 22.3,
-   "wind_dir_deg": 321
+   "temp_c": 3.3,
+   "wind_ms": 3.0,
+   "wind_dir_deg": 305
   },
   {
    "station": "KMAF",
    "level_hpa": 500,
-   "temp_c": -17.4,
-   "wind_ms": 23.5,
-   "wind_dir_deg": 310
+   "temp_c": -14.9,
+   "wind_ms": 13.9,
+   "wind_dir_deg": 288
   },
   {
    "station": "KMAF",
    "level_hpa": 400,
-   "temp_c": -28.4,
-   "wind_ms": 31.9,
-   "wind_dir_deg": 306
+   "temp_c": -25.2,
+   "wind_ms": 24.8,
+   "wind_dir_deg": 294
   },
   {
    "station": "KMAF",
    "level_hpa": 300,
-   "temp_c": -37.3,
-   "wind_ms": 59.5,
-   "wind_dir_deg": 290
+   "temp_c": -38.2,
+   "wind_ms": 45.7,
+   "wind_dir_deg": 287
   },
   {
    "station": "KMAF",
    "level_hpa": 250,
-   "temp_c": -42.5,
-   "wind_ms": 63.8,
+   "temp_c": -46.0,
+   "wind_ms": 55.1,
+   "wind_dir_deg": 284
+  },
+  {
+   "station": "KMAF",
+   "level_hpa": 200,
+   "temp_c": -53.9,
+   "wind_ms": 51.8,
    "wind_dir_deg": 286
   },
   {
-   "station": "KMAF",
-   "level_hpa": 200,
-   "temp_c": -49.6,
-   "wind_ms": 56.6,
-   "wind_dir_deg": 292
-  },
-  {
    "station": "KPEQ",
    "level_hpa": 850,
-   "temp_c": 9.3,
-   "wind_ms": 8.9,
-   "wind_dir_deg": 1
+   "temp_c": 3.9,
+   "wind_ms": 6.2,
+   "wind_dir_deg": 131
   },
   {
    "station": "KPEQ",
    "level_hpa": 700,
-   "temp_c": 2.5,
-   "wind_ms": 14.5,
-   "wind_dir_deg": 321
+   "temp_c": 3.2,
+   "wind_ms": 4.6,
+   "wind_dir_deg": 239
   },
   {
    "station": "KPEQ",
    "level_hpa": 500,
-   "temp_c": -17.0,
-   "wind_ms": 20.7,
-   "wind_dir_deg": 316
+   "temp_c": -14.5,
+   "wind_ms": 12.8,
+   "wind_dir_deg": 285
   },
   {
    "station": "KPEQ",
    "level_hpa": 400,
-   "temp_c": -24.9,
-   "wind_ms": 36.4,
-   "wind_dir_deg": 304
+   "temp_c": -24.3,
+   "wind_ms": 23.3,
+   "wind_dir_deg": 285
   },
   {
    "station": "KPEQ",
    "level_hpa": 300,
-   "temp_c": -36.8,
-   "wind_ms": 57.1,
-   "wind_dir_deg": 292
+   "temp_c": -37.5,
+   "wind_ms": 46.0,
+   "wind_dir_deg": 284
   },
   {
    "station": "KPEQ",
    "level_hpa": 250,
-   "temp_c": -43.6,
-   "wind_ms": 60.5,
-   "wind_dir_deg": 283
+   "temp_c": -45.4,
+   "wind_ms": 51.5,
+   "wind_dir_deg": 281
   },
   {
    "station": "KPEQ",
    "level_hpa": 200,
-   "temp_c": -50.1,
-   "wind_ms": 54.3,
-   "wind_dir_deg": 290
+   "temp_c": -53.7,
+   "wind_ms": 49.4,
+   "wind_dir_deg": 285
   },
   {
    "station": "KFST",
    "level_hpa": 850,
-   "temp_c": 9.7,
-   "wind_ms": 10.7,
-   "wind_dir_deg": 350
+   "temp_c": 4.7,
+   "wind_ms": 4.5,
+   "wind_dir_deg": 101
   },
   {
    "station": "KFST",
    "level_hpa": 700,
-   "temp_c": 3.5,
-   "wind_ms": 16.5,
-   "wind_dir_deg": 323
+   "temp_c": 3.4,
+   "wind_ms": 3.0,
+   "wind_dir_deg": 248
   },
   {
    "station": "KFST",
    "level_hpa": 500,
-   "temp_c": -16.9,
-   "wind_ms": 20.5,
-   "wind_dir_deg": 313
+   "temp_c": -14.0,
+   "wind_ms": 12.4,
+   "wind_dir_deg": 293
   },
   {
    "station": "KFST",
    "level_hpa": 400,
-   "temp_c": -23.4,
-   "wind_ms": 38.1,
-   "wind_dir_deg": 303
+   "temp_c": -23.8,
+   "wind_ms": 23.3,
+   "wind_dir_deg": 286
   },
   {
    "station": "KFST",
    "level_hpa": 300,
-   "temp_c": -36.1,
-   "wind_ms": 58.7,
-   "wind_dir_deg": 292
+   "temp_c": -37.2,
+   "wind_ms": 46.2,
+   "wind_dir_deg": 285
   },
   {
    "station": "KFST",
    "level_hpa": 250,
-   "temp_c": -43.6,
-   "wind_ms": 59.2,
-   "wind_dir_deg": 282
+   "temp_c": -45.0,
+   "wind_ms": 50.2,
+   "wind_dir_deg": 280
   },
   {
    "station": "KFST",
    "level_hpa": 200,
-   "temp_c": -50.0,
-   "wind_ms": 52.9,
-   "wind_dir_deg": 290
+   "temp_c": -53.5,
+   "wind_ms": 47.6,
+   "wind_dir_deg": 284
   }
  ],
  "cells_filled": 133,
