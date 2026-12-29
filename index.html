@@ -149,7 +149,7 @@
     height: 360px; border: 1px solid var(--line); border-radius: 10px;
     background: var(--panel); z-index: 0;
   }
-  .layertoggle { margin: 4px 0 8px; }
+  .layertoggle { margin: 4px 0 8px; display: flex; flex-wrap: wrap; gap: 6px; }
   .layertoggle button {
     background: var(--panel2); color: var(--muted); border: 1px solid var(--line);
     padding: 6px 12px; border-radius: 999px; font-size: 13px; cursor: pointer; margin-right: 6px;
@@ -485,7 +485,7 @@ var STATE_COLORS = {
 var latestRunTs = null;   /* ms epoch of the newest run, for the ago ticker */
 var mapObj = null;        /* Leaflet instance, rebuilt on each render */
 var markerLayer = null;   /* Leaflet layer group holding the station markers */
-var mapLayer = "pressure"; /* which deviation colors the markers: pressure | temperature */
+var mapLayer = "pressure"; /* map coloring: pressure | temperature | actual | own */
 var CTX = null;           /* last render context: {runList, rowsByRun, baselines, fills, staleEstimates, latestRun} */
 
 function parseCSV(text) {
@@ -681,6 +681,16 @@ function tempColor(dev, stale) {
   if (dev <= -6) return "#3b82f6";
   if (dev <= -3) return "#6cb8ff";
   return "#5fd68a";
+}
+
+/* Actual temperature: absolute bands, not a deviation. */
+function actualColor(t, stale) {
+  if (stale || t === null) return "#8a9aa8";
+  if (t >= 90) return "#ff5a5a";
+  if (t >= 70) return "#ff9f43";
+  if (t >= 50) return "#5fd68a";
+  if (t > 32) return "#6cb8ff";
+  return "#3b82f6";
 }
 
 /* ------------------------------------------------------------------ *
@@ -1065,25 +1075,72 @@ function ordinalSuffix(n) {
   return s[(v - 20) % 10] || s[v] || s[0];
 }
 
-/* A verdict sentence under the map, from the bot's own deviation field. */
-function fieldVerdict(rows) {
-  var live = rows.filter(function (r) { return r.stale !== "True" && rawNum(r.field_dev_hpa) !== null; });
+/* A verdict sentence under the map; switches with the selected mode.
+   Both modes are station minus the live mesh middle (median) — the tilt
+   across the mesh right now, not vs a station's own normal. */
+function meshMiddle(rows, field) {
+  var vals = rows.filter(function (r) { return r.stale !== "True"; })
+    .map(function (r) { return rawNum(r[field]); })
+    .filter(function (v) { return v !== null; });
+  return median(vals);
+}
+function ownDevOf(r) {
+  var p = rawNum(r.pressure_hpa);
+  var base = CTX && CTX.baselines ? CTX.baselines[r.station_id] : null;
+  if (p === null || !base || base.pressure_hpa === null || base.pressure_hpa === undefined || !baselineReady(r.station_id)) return null;
+  return p - base.pressure_hpa;
+}
+function fieldVerdict(rows, layer) {
+  if (layer === "actual") {
+    var liveA = rows.filter(function (r) { return r.stale !== "True" && rawNum(r.temperature_f) !== null; });
+    if (liveA.length < 2) return "";
+    var hiA = liveA[0], loA = liveA[0];
+    liveA.forEach(function (r) {
+      if (rawNum(r.temperature_f) > rawNum(hiA.temperature_f)) hiA = r;
+      if (rawNum(r.temperature_f) < rawNum(loA.temperature_f)) loA = r;
+    });
+    return "Actual temperatures right now: warmest " + (CITY[hiA.station_id] || hiA.station_id) + " " +
+      Math.round(rawNum(hiA.temperature_f)) + "°F, coldest " + (CITY[loA.station_id] || loA.station_id) + " " +
+      Math.round(rawNum(loA.temperature_f)) + "°F — a spread of " +
+      Math.round(rawNum(hiA.temperature_f) - rawNum(loA.temperature_f)) + "°F across the live stations.";
+  }
+  if (layer === "own") {
+    var liveO = rows.filter(function (r) { return r.stale !== "True" && ownDevOf(r) !== null; });
+    var holes = rows.filter(function (r) { return ownDevOf(r) === null; })
+      .map(function (r) { return CITY[r.station_id] || r.station_id; });
+    var holeText = holes.length ? " No ready baseline yet (named hole, not filled): " + holes.join(", ") + "." : "";
+    if (liveO.length < 2) return "Too few live stations with a ready baseline to read vs-own-normal yet." + holeText;
+    var hiO = liveO[0], loO = liveO[0];
+    liveO.forEach(function (r) {
+      if (ownDevOf(r) > ownDevOf(hiO)) hiO = r;
+      if (ownDevOf(r) < ownDevOf(loO)) loO = r;
+    });
+    function sgn(v) { return (v >= 0 ? "+" : "−") + Math.abs(v).toFixed(2); }
+    return "Pressure vs each station's own normal: " + (CITY[hiO.station_id] || hiO.station_id) + " sits " +
+      sgn(ownDevOf(hiO)) + " hPa vs its own baseline while " + (CITY[loO.station_id] || loO.station_id) +
+      " sits " + sgn(ownDevOf(loO)) + " hPa vs its own." + holeText;
+  }
+  var isTemp = layer === "temperature";
+  var devOf = function (r) { return isTemp ? tempDevOf(rows, r) : rawNum(r.field_dev_hpa); };
+  var live = rows.filter(function (r) { return r.stale !== "True" && devOf(r) !== null; });
   if (live.length < 2) return "";
   var hi = live[0], lo = live[0];
   live.forEach(function (r) {
-    if (rawNum(r.field_dev_hpa) > rawNum(hi.field_dev_hpa)) hi = r;
-    if (rawNum(r.field_dev_hpa) < rawNum(lo.field_dev_hpa)) lo = r;
+    if (devOf(r) > devOf(hi)) hi = r;
+    if (devOf(r) < devOf(lo)) lo = r;
   });
-  var hd = rawNum(hi.field_dev_hpa), ld = rawNum(lo.field_dev_hpa);
-  var spread = hd - ld;
-  if (spread < 0.35) {
-    return "The field is nearly flat: every live station sits within " + spread.toFixed(2) +
-      " hPa of the triad median — no corner of the network is pulling away from the rest.";
+  var hd = devOf(hi), ld = devOf(lo), spread = hd - ld;
+  var unit = isTemp ? "°F" : " hPa", digits = isTemp ? 1 : 2, flat = isTemp ? 3 : 0.35;
+  var what = isTemp ? "Temperature" : "Pressure";
+  function signed(v) { return (v >= 0 ? "+" : "−") + Math.abs(v).toFixed(digits); }
+  if (spread < flat) {
+    return what + " is nearly even across the mesh: every live station sits within " +
+      spread.toFixed(digits) + unit + " of the mesh middle — no corner is pulling away from the rest.";
   }
-  return "The field is tilting: " + (CITY[hi.station_id] || hi.station_id) + " rides " +
-    (hd >= 0 ? "+" : "−") + Math.abs(hd).toFixed(2) + " hPa against the triad median while " +
-    (CITY[lo.station_id] || lo.station_id) + " sits " + (ld >= 0 ? "+" : "−") + Math.abs(ld).toFixed(2) +
-    " — a spread of " + spread.toFixed(2) + " hPa across the live stations.";
+  return what + " tilts across the mesh: " + (CITY[hi.station_id] || hi.station_id) + " sits " +
+    signed(hd) + unit + " vs the mesh middle while " +
+    (CITY[lo.station_id] || lo.station_id) + " sits " + signed(ld) + unit +
+    " — a spread of " + spread.toFixed(digits) + unit + " across the live stations.";
 }
 
 function changedItems(rowsByRun, runList) {
@@ -1139,11 +1196,13 @@ function drawMarkers(rows) {
     var stale = r.stale === "True";
     var pDev = rawNum(r.field_dev_hpa);
     var tDev = tempDevOf(rows, r);
+    var p = rawNum(r.pressure_hpa), t = rawNum(r.temperature_f);
     var dev, color, scale;
     if (mapLayer === "temperature") { dev = tDev; color = tempColor(dev, stale); scale = 1.4; }
+    else if (mapLayer === "actual") { dev = null; color = actualColor(t, stale); scale = 0; }
+    else if (mapLayer === "own") { dev = ownDevOf(r); color = devColor(dev, stale); scale = 6; }
     else { dev = pDev; color = devColor(dev, stale); scale = 6; }
-    var radius = 8 + Math.min(9, Math.abs(dev || 0) * scale);
-    var p = rawNum(r.pressure_hpa), t = rawNum(r.temperature_f);
+    var radius = mapLayer === "actual" ? 10 : 8 + Math.min(9, Math.abs(dev || 0) * scale);
     var base = CTX && CTX.baselines ? CTX.baselines[r.station_id] : null;
     var ownLine = "";
     if (base && p !== null && base.pressure_hpa !== null && baselineReady(r.station_id)) {
@@ -1154,18 +1213,27 @@ function drawMarkers(rows) {
     }
     var pop = "<b>" + esc(CITY[r.station_id] || r.station_id) + " " + esc(r.station_id) + "</b><br>" +
       "Pressure: " + (p === null ? "—" : p.toFixed(2) + " hPa") + "<br>" +
-      "Deviation from triad median: " + (pDev === null ? "—" : (pDev >= 0 ? "+" : "") + pDev.toFixed(2) + " hPa") + "<br>" +
+      "Pressure vs mesh middle: " + (pDev === null ? "—" : (pDev >= 0 ? "+" : "") + pDev.toFixed(2) + " hPa") + "<br>" +
       "Temp: " + (t === null ? "—" : t.toFixed(1) + " °F") +
-      (tDev === null ? "" : " (" + (tDev >= 0 ? "+" : "−") + Math.abs(tDev).toFixed(1) + "° vs median)") +
+      (tDev === null ? "" : " (" + (tDev >= 0 ? "+" : "−") + Math.abs(tDev).toFixed(1) + "°F vs mesh middle)") +
       ownLine + "<br>" +
+      (mapLayer === "own" && ownDevOf(r) === null ? "Vs its own normal: no ready baseline — named hole, not filled.<br>" : "") +
+      (mapLayer === "actual" ? "Map shows actual temperature (absolute bands).<br>" : "") +
       "Severity: " + esc(r.severity || "—") + (stale ? "<br><b>STALE — not voting</b>" : "") +
       '<br><span style="color:#9fb0bd">Station card below &darr;</span>';
     var marker = L.circleMarker(c, {
       radius: radius, color: color, weight: 2,
       fillColor: color, fillOpacity: stale ? 0.25 : 0.65
     }).addTo(markerLayer).bindPopup(pop);
-    if (t !== null) {
-      marker.bindTooltip(Math.round(t) + "&deg;" + (stale ? " stale" : ""), {
+    var label = null;
+    if (mapLayer === "temperature" || mapLayer === "actual") { if (t !== null) label = Math.round(t) + "&deg;F"; }
+    else if (mapLayer === "own") {
+      var od2 = ownDevOf(r);
+      label = od2 === null ? "no baseline" : (od2 >= 0 ? "+" : "−") + Math.abs(od2).toFixed(1);
+    }
+    else if (pDev !== null) label = (pDev >= 0 ? "+" : "−") + Math.abs(pDev).toFixed(1);
+    if (label !== null) {
+      marker.bindTooltip(label + (stale ? " stale" : ""), {
         permanent: true, direction: "top", offset: [0, -radius],
         className: "temptip" + (stale ? " staletip" : "")
       });
@@ -1173,24 +1241,46 @@ function drawMarkers(rows) {
     marker.on("click", function () { showStationDetail(r.station_id); });
   });
   if (legend) {
-    if (mapLayer === "temperature") {
-      legend.innerHTML = 'Marker color is each station&rsquo;s temperature deviation from the live triad median:' +
-        '<span class="dot" style="background:#ff5a5a"></span>6&deg;F+ warmer' +
-        '<span class="dot" style="background:#ff9f43"></span>warmer' +
-        '<span class="dot" style="background:#5fd68a"></span>near' +
-        '<span class="dot" style="background:#6cb8ff"></span>cooler' +
-        '<span class="dot" style="background:#3b82f6"></span>6&deg;F+ cooler' +
-        '<span class="dot" style="background:#8a9aa8"></span>stale. Bigger marker, bigger deviation. Tap a marker for the station&rsquo;s card.';
+    var dots = function (bands) {
+      return bands.map(function (b) {
+        return '<span class="dot" style="background:' + b[0] + '"></span>' + b[1];
+      }).join('');
+    };
+    if (mapLayer === "actual") {
+      legend.innerHTML = 'Actual temperature at each station — absolute bands, not a deviation; labels show actual temperature; marker size fixed:' +
+        dots([["#ff5a5a","90&deg;F or more"],["#ff9f43","70&ndash;89&deg;F"],["#5fd68a","50&ndash;69&deg;F"],
+              ["#6cb8ff","33&ndash;49&deg;F"],["#3b82f6","32&deg;F or below"],["#8a9aa8","stale"]]) +
+        '. Tap a marker for the station&rsquo;s card.';
+    } else if (mapLayer === "own") {
+      var holeNames = rows.filter(function (r) { return ownDevOf(r) === null; })
+        .map(function (r) { return esc(CITY[r.station_id] || r.station_id); });
+      legend.innerHTML = 'Each station&rsquo;s pressure vs <b>its own normal</b> (its archive baseline median; needs ' + BASE_MIN_RUNS +
+        '+ archived runs) — labels show signed deviation in hPa:' +
+        dots([["#ff5a5a","+0.75 or more"],["#ff9f43","+0.35 to +0.75"],["#5fd68a","within &plusmn;0.35"],
+              ["#6cb8ff","&minus;0.35 to &minus;0.75"],["#3b82f6","&minus;0.75 or more"],["#8a9aa8","stale or no ready baseline"]]) +
+        '. Bigger marker, farther from its own normal.' +
+        (holeNames.length ? ' Named holes (no ready baseline, not filled): <b>' + holeNames.join(', ') + '</b>.' : '') +
+        ' Tap a marker for the station&rsquo;s card.';
+    } else if (mapLayer === "temperature") {
+      var tMid = meshMiddle(rows, "temperature_f");
+      legend.innerHTML = 'Each station vs the mesh middle' +
+        (tMid === null ? '' : ' (mesh middle now: <b>' + Math.round(tMid) + '&deg;F</b>)') +
+        ' — labels show actual temperature:' +
+        dots([["#ff5a5a","+6&deg;F or more"],["#ff9f43","+3 to +6&deg;F"],["#5fd68a","within &plusmn;3&deg;F"],
+              ["#6cb8ff","&minus;3 to &minus;6&deg;F"],["#3b82f6","&minus;6&deg;F or more"],["#8a9aa8","stale"]]) +
+        '. Bigger marker, farther from the middle. Tap a marker for the station&rsquo;s card.';
     } else {
-      legend.innerHTML = 'Marker color is the bot&rsquo;s own deviation field:' +
-        '<span class="dot" style="background:#ff5a5a"></span>well above median' +
-        '<span class="dot" style="background:#ff9f43"></span>above' +
-        '<span class="dot" style="background:#5fd68a"></span>near' +
-        '<span class="dot" style="background:#6cb8ff"></span>below' +
-        '<span class="dot" style="background:#3b82f6"></span>well below' +
-        '<span class="dot" style="background:#8a9aa8"></span>stale. Bigger marker, bigger deviation. Tap a marker for the station&rsquo;s card.';
+      var pMid = meshMiddle(rows, "pressure_hpa");
+      legend.innerHTML = 'Each station vs the mesh middle' +
+        (pMid === null ? '' : ' (mesh middle now: <b>' + pMid.toFixed(1) + ' hPa</b>)') +
+        ' — labels show signed deviation in hPa:' +
+        dots([["#ff5a5a","+0.75 or more"],["#ff9f43","+0.35 to +0.75"],["#5fd68a","within &plusmn;0.35"],
+              ["#6cb8ff","&minus;0.35 to &minus;0.75"],["#3b82f6","&minus;0.75 or more"],["#8a9aa8","stale"]]) +
+        '. Bigger marker, farther from the middle. Tap a marker for the station&rsquo;s card.';
     }
   }
+  var verdictEl = document.getElementById("mapverdict");
+  if (verdictEl) verdictEl.textContent = fieldVerdict(rows, mapLayer);
 }
 
 function initMap(rows) {
@@ -1992,14 +2082,18 @@ function render(latestRun, runList, rowsByRun) {
   catch (e) { html += '<h2>BNSTO simulation</h2><div class="bnstobox"><p class="note"><b>BNSTO hole:</b> ' + esc(e.message) + ' — the rest of this page is unaffected.</p></div>'; }
 
   /* ---- Map (requirements C verdict + F layers) ---- */
-  html += '<h2>Station map — deviation from the field</h2>';
+  html += '<h2>Station map — four ways to read the mesh</h2>';
+  html += '<p class="note">Two modes compare each station to the <b>mesh middle</b> right now (the tilt across the mesh). ' +
+    '<b>Actual temperature</b> is the plain reading. <b>Vs its own normal</b> compares each station&rsquo;s pressure to its own archive baseline — ' +
+    'the BNBI read; stations without a ready baseline are named holes, never filled.</p>';
   html += '<div class="layertoggle" role="group" aria-label="Map coloring">' +
-    '<button data-layer="pressure" class="' + (mapLayer === "pressure" ? "on" : "") + '">Pressure deviation</button>' +
-    '<button data-layer="temperature" class="' + (mapLayer === "temperature" ? "on" : "") + '">Temperature deviation</button></div>';
+    '<button data-layer="pressure" class="' + (mapLayer === "pressure" ? "on" : "") + '">Pressure vs mesh middle</button>' +
+    '<button data-layer="temperature" class="' + (mapLayer === "temperature" ? "on" : "") + '">Temperature vs mesh middle</button>' +
+    '<button data-layer="actual" class="' + (mapLayer === "actual" ? "on" : "") + '">Actual temperature</button>' +
+    '<button data-layer="own" class="' + (mapLayer === "own" ? "on" : "") + '">Pressure vs its own normal</button></div>';
   html += '<div id="map" class="fadein"></div>';
   html += '<p class="maplegend" id="maplegend"></p>';
-  var verdict = fieldVerdict(rows);
-  if (verdict) html += '<p class="verdict">' + esc(verdict) + '</p>';
+  html += '<p class="verdict" id="mapverdict">' + esc(fieldVerdict(rows, mapLayer)) + '</p>';
 
   html += '<h2>The archive so far — triad median with station spread</h2>';
   html += '<div class="chartbox fadein">';
