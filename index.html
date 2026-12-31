@@ -440,7 +440,7 @@
     <p>Every time this page opens, it reads the newest files the WeatherBot already publishes — the station archive and the latest dashboard card. The page holds no data of its own. A thousand viewers cost the same as ten, because GitHub does the serving. While the page stays open, it re-reads the live files every five minutes and updates in place.</p>
     <p>Freshness is the bot&rsquo;s cadence, not this page&rsquo;s: the read above is stamped with its run time, plainly. The page reads the repo&rsquo;s live files, so a bot run lands here without anyone re-publishing the page.</p>
     <p><b>The read itself is never filled.</b> The triad state, the deviations, the traces, the state ribbon and every baseline are computed from real observations only. Where a <i>live</i> station&rsquo;s own report leaves a field blank, the table and station card may show a clearly tagged <i>display fill</i> — taken from the nearest live station, or estimated from the station&rsquo;s own baseline adjusted by the field&rsquo;s current drift — so the page stays readable. A stale station is never filled <i>as an observation</i>: its last report stays on the page labeled with its age, it does not vote, and its blanks stay holes. Separately, the page may show a cyan-tagged <i>current estimate</i> for a stale station — built by inverse-distance weighting of live neighboring stations (temperature, wind vector, and pressure deviation from each station&rsquo;s own baseline), shown with an uncertainty band that widens with observation age and neighbor distance; with fewer than three live neighbors within about 250 km, no estimate is shown and the hole is named — so a reader can see what conditions at that spot plausibly are now. An estimate is labeled on sight, is never an observation, and is never used in any computation.</p>
-    <p>Data: live from the repo &mdash; <code>raw.githubusercontent.com/XTD-UI/West_Texas_Triad_weather_bot/main/data/station_reads.csv</code> &middot; Card: same repo, <code>cards/YYYY-MM-DD/HHMMSSZ.png</code> &middot; Official alerts: National Weather Service, <code>api.weather.gov</code> &middot; Map: Esri dark-gray canvas tiles, OpenStreetMap data. Built for the Uniserve readout, rung one. $0.</p>
+    <p>Data: live from the repo &mdash; <code>raw.githubusercontent.com/XTD-UI/West_Texas_Triad_weather_bot/main/data/station_reads.csv</code> &middot; Card: same repo, <code>cards/YYYY-MM-DD/HHMMSSZ.png</code> &middot; Official alerts: National Weather Service, <code>api.weather.gov</code> &middot; Map: Esri dark-gray canvas tiles, OpenStreetMap data. Built for the Uniserve readout, rung one. $0. Build 2026-12-31b (forecast follows featured town).</p>
   </footer>
 </div>
 
@@ -1542,7 +1542,12 @@ function setHeaderStation(id) {
   if (id !== "KROW" && id !== "KLLN") return;
   HEADER_STATION = id;
   try { window.localStorage.setItem("uniserve-home-station", id); } catch (e) {}
-  if (CTX) render(CTX.latestRun, CTX.runList, CTX.rowsByRun);
+  if (CTX) { try { render(CTX.latestRun, CTX.runList, CTX.rowsByRun); } catch (e) {} }
+  /* Forecast follows the toggle even if a render step hiccups:
+     refill the NWS sections for the newly featured town and fetch
+     its point if not cached (2026-12-31 toggle fix). */
+  try { fillNewSections(); } catch (e) {}
+  try { loadNWS(); } catch (e) {}
 }
 
 function feelsLikeF(tF, rhPct, windMs) {
@@ -2313,7 +2318,7 @@ function render(latestRun, runList, rowsByRun) {
     })(bodyRows[j]);
   }
 
-  initMap(rows);
+  try { initMap(rows); } catch (e) { /* map hole must never strand the sections below */ }
   try { initWindMap(rows); } catch (e) { /* wind hole already named in section */ }
   try { initNewSections(rows, runList, rowsByRun, latestRun, status); } catch (e) { /* new sections name their own holes */ }
 }
@@ -2729,7 +2734,7 @@ function loadNWS() {
   var station = HEADER_STATION;
   if (NWS_FETCHING[station]) return;
   var cached = NWS_CACHES[station];
-  if (cached && Date.now() - cached.fetchedAt < 30 * 60000) return;
+  if (cached && Date.now() - cached.fetchedAt < 30 * 60000) { fillNewSections(); return; }
   NWS_FETCHING[station] = true;
   var pt = COORD[station] || [33.3016, -104.5306];
   var headers = { "Accept": "application/geo+json" };
@@ -3051,7 +3056,7 @@ setInterval(function () { loadData().catch(function () {}); loadAlerts(); }, 300
 (function () {
   if ("serviceWorker" in navigator) {
     window.addEventListener("load", function () {
-      navigator.serviceWorker.register("sw.js").catch(function () { /* page works without it */ });
+      navigator.serviceWorker.register("sw.js", { updateViaCache: "none" }).catch(function () { /* page works without it */ });
     });
   }
   var standalone = window.matchMedia("(display-mode: standalone)").matches ||

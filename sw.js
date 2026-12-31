@@ -7,7 +7,7 @@
    screen is always as fresh as the bot's last run — or a named hole,
    never a stale copy wearing a fresh face. */
 
-var CACHE = "uniserve-shell-v1";
+var CACHE = "uniserve-shell-v2";
 var SHELL = [
   "./",
   "./index.html",
@@ -59,7 +59,9 @@ self.addEventListener("fetch", function (event) {
      immediately; cached shell only as the offline fallback. */
   if (req.mode === "navigate") {
     event.respondWith(
-      fetch(req).then(function (res) {
+      /* no-cache: GitHub Pages sends max-age=600, so a plain fetch can
+         serve the previous page for ~10 min after a placement. */
+      fetch(req, { cache: "no-cache" }).then(function (res) {
         var copy = res.clone();
         caches.open(CACHE).then(function (cache) { cache.put("./index.html", copy); });
         return res;
