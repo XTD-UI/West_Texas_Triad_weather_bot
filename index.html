@@ -277,6 +277,15 @@
   .temphead .where .sub2 { display: block; font-size: 13px; font-weight: 400; color: var(--muted); margin-top: 2px; }
   .temphead .facts { font-size: 15px; line-height: 1.55; }
   .temphead .facts b { color: var(--muted); font-weight: 600; font-size: 12px; text-transform: uppercase; letter-spacing: .4px; margin-right: 5px; }
+  .temphead .homeselect { flex-basis: 100%; display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+  .temphead .homeselect .hslabel { color: var(--muted); font-size: 12px; font-weight: 600; text-transform: uppercase; letter-spacing: .4px; margin-right: 2px; }
+  .temphead .homeselect button {
+    background: var(--panel2); color: var(--muted); border: 1px solid var(--line);
+    padding: 7px 16px; border-radius: 999px; font-size: 15px; cursor: pointer;
+  }
+  .temphead .homeselect button.on {
+    color: #0f141a; background: var(--amber); border-color: var(--amber); font-weight: 700;
+  }
   .stationtemp { font-size: 17px; font-weight: 800; color: var(--amber); margin-top: 2px; }
   tr.stale .stationtemp { color: var(--grey); }
   .temptip {
@@ -1501,8 +1510,37 @@ function loadAlerts() {
  * headline, stale reads keep their badge and age, estimates stay
  * tagged and never headline as observations. Home station: KROW
  * (Roswell) — first station in the bot's own order, Tod's home area.
+ * Header selector (2026-12-31, Tod's word): Roswell or Levelland
+ * (KLLN, his dad's town) featured up top; tap to switch, choice
+ * persists in localStorage on that device. Header only — the NWS
+ * timeline/agreement lanes stay Roswell-point and say so. Stale
+ * fences identical for either station.
  * ------------------------------------------------------------------ */
 var HOME_STATION = "KROW";
+var HEADER_CHOICES = [["KROW", "Roswell"], ["KLLN", "Levelland"]];
+var HEADER_STATION = "KROW";
+try {
+  var savedHome = window.localStorage.getItem("uniserve-home-station");
+  if (savedHome === "KROW" || savedHome === "KLLN") HEADER_STATION = savedHome;
+} catch (e) { /* storage unavailable: Roswell default stands */ }
+
+function homeSelectHTML() {
+  var btns = HEADER_CHOICES.map(function (c) {
+    var on = c[0] === HEADER_STATION;
+    return '<button type="button" data-home="' + c[0] + '"' +
+      (on ? ' class="on" aria-pressed="true"' : ' aria-pressed="false"') + '>' +
+      esc(c[1]) + '</button>';
+  }).join("");
+  return '<div class="homeselect" role="group" aria-label="Featured town">' +
+    '<span class="hslabel">Featured</span>' + btns + '</div>';
+}
+
+function setHeaderStation(id) {
+  if (id !== "KROW" && id !== "KLLN") return;
+  HEADER_STATION = id;
+  try { window.localStorage.setItem("uniserve-home-station", id); } catch (e) {}
+  if (CTX) render(CTX.latestRun, CTX.runList, CTX.rowsByRun);
+}
 
 function feelsLikeF(tF, rhPct, windMs) {
   if (tF === null) return null;
@@ -1529,11 +1567,14 @@ function denverDateKey(iso) {
 
 function tempHeaderHTML(rows, runList, rowsByRun, latestRun, staleEstimates) {
   var home = null;
-  rows.forEach(function (r) { if (r.station_id === HOME_STATION) home = r; });
-  if (!home) return "";
+  rows.forEach(function (r) { if (r.station_id === HEADER_STATION) home = r; });
+  if (!home) return '<section class="temphead fadein" aria-label="Current temperature">' +
+    homeSelectHTML() +
+    '<div class="where">' + esc(CITY[HEADER_STATION] || HEADER_STATION) + ' ' + esc(HEADER_STATION) +
+    '<span class="sub2">No read for this station in the latest bot run — named hole, not filled.</span></div></section>';
   var stale = home.stale === "True";
   var t = rawNum(home.temperature_f);
-  var city = CITY[HOME_STATION] || HOME_STATION;
+  var city = CITY[HEADER_STATION] || HEADER_STATION;
 
   var big, note = "";
   if (t !== null) {
@@ -1543,8 +1584,8 @@ function tempHeaderHTML(rows, runList, rowsByRun, latestRun, staleEstimates) {
       note = ' <span class="badge STALE">STALE</span>' +
         (age !== null ? ' last report ' + Math.round(age) + ' min old, not voting' : '');
     }
-  } else if (staleEstimates && staleEstimates[HOME_STATION] && staleEstimates[HOME_STATION].temperature_f) {
-    var e = staleEstimates[HOME_STATION].temperature_f;
+  } else if (staleEstimates && staleEstimates[HEADER_STATION] && staleEstimates[HEADER_STATION].temperature_f) {
+    var e = staleEstimates[HEADER_STATION].temperature_f;
     big = '<span class="hole">&mdash;</span>';
     note = ' no temperature in the last report; current estimate ' +
       staleEstWrap(esc(Math.round(e.value) + " °F" + estBandText(e, 0)), e) + staleEstTag(e) +
@@ -1565,7 +1606,7 @@ function tempHeaderHTML(rows, runList, rowsByRun, latestRun, staleEstimates) {
   var seen = {}, vals = [];
   runList.forEach(function (ts) {
     rowsByRun[ts].forEach(function (r) {
-      if (r.station_id !== HOME_STATION) return;
+      if (r.station_id !== HEADER_STATION) return;
       var v = rawNum(r.temperature_f);
       if (v === null) return;
       var key = r.obs_ts_utc || ts;
@@ -1595,8 +1636,8 @@ function tempHeaderHTML(rows, runList, rowsByRun, latestRun, staleEstimates) {
       (windDir !== null ? ' ' + compass(windDir) : '') +
       (homeAged && homeAge !== null ? ' <span class="note">(last report, ' + Math.round(homeAge) + ' min old)</span>' : '') + '</div>');
   }
-  if (homeAged && staleEstimates && staleEstimates[HOME_STATION]) {
-    var he = staleEstimates[HOME_STATION], hParts = [];
+  if (homeAged && staleEstimates && staleEstimates[HEADER_STATION]) {
+    var he = staleEstimates[HEADER_STATION], hParts = [];
     if (he.temperature_f) hParts.push(staleEstWrap(esc(Math.round(he.temperature_f.value) + " °F" + estBandText(he.temperature_f, 0)), he.temperature_f));
     if (he.wind_speed_ms) hParts.push(staleEstWrap(esc(Math.round(he.wind_speed_ms.value * 2.23694) + " mph" +
       (he.wind_dir_deg ? compass(he.wind_dir_deg.value) : "") + estBandText(he.wind_speed_ms, 0)), he.wind_speed_ms));
@@ -1606,8 +1647,9 @@ function tempHeaderHTML(rows, runList, rowsByRun, latestRun, staleEstimates) {
   }
 
   return '<section class="temphead fadein" aria-label="Current temperature">' +
+    homeSelectHTML() +
     '<div class="bigtemp">' + big + '</div>' +
-    '<div class="where">' + esc(city) + ' ' + esc(HOME_STATION) + note +
+    '<div class="where">' + esc(city) + ' ' + esc(HEADER_STATION) + note +
     '<span class="sub2">What temperature is it? This is the latest bot run&rsquo;s real read.</span></div>' +
     (facts.length ? '<div class="facts">' + facts.join("") + '</div>' : '') +
     '</section>';
@@ -2249,6 +2291,12 @@ function render(latestRun, runList, rowsByRun) {
     };
   }
 
+  var homeBtns = document.querySelectorAll(".homeselect button");
+  for (var h = 0; h < homeBtns.length; h++) {
+    (function (btn) {
+      btn.addEventListener("click", function () { setHeaderStation(btn.getAttribute("data-home")); });
+    })(homeBtns[h]);
+  }
   var toggleBtns = document.querySelectorAll(".layertoggle button");
   for (var i = 0; i < toggleBtns.length; i++) {
     (function (btn) {
