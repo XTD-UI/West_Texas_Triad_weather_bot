@@ -1512,8 +1512,11 @@ function loadAlerts() {
  * (Roswell) — first station in the bot's own order, Tod's home area.
  * Header selector (2026-12-31, Tod's word): Roswell or Levelland
  * (KLLN, his dad's town) featured up top; tap to switch, choice
- * persists in localStorage on that device. Header only — the NWS
- * timeline/agreement lanes stay Roswell-point and say so. Stale
+ * persists in localStorage on that device. The NWS next-24-hours
+ * timeline, discussion NWS lines, and agreement lanes follow the
+ * same featured town (2026-12-31, Tod's word), each point cached
+ * separately; a missing forecast is a named hole for that town,
+ * never the other town's forecast carried over. Stale
  * fences identical for either station.
  * ------------------------------------------------------------------ */
 var HOME_STATION = "KROW";
@@ -2320,15 +2323,20 @@ function render(latestRun, runList, rowsByRun) {
  * navigation index (2026-12-24). Display only, no claim changes.
  * Sources stay in their own lanes and are labeled on every line:
  *   MESH = WeatherBot archive read (real observations, holes named)
- *   NWS  = api.weather.gov hourly forecast / alerts for the Roswell
- *          (KROW) area, fetched at page open, fetch time shown
+ *   NWS  = api.weather.gov hourly forecast / alerts for the featured
+ *          town (Roswell KROW or Levelland KLLN, per the header
+ *          selector), fetched at page open / on switch, cached per
+ *          point for 30 min, fetch time shown
  * HRRR is NOT on this page yet (volume pipeline ruling pending):
  * shown as a named hole in the confidence section, never filled.
  * PREDICT/BNSTO fences untouched — nothing here is a WeatherBot
  * forecast; the forecast shown is the National Weather Service's.
  * ------------------------------------------------------------------ */
-var NWS_CACHE = null;        /* {fetchedAt, periods, alerts, gridLabel} */
-var NWS_FETCHING = false;
+var NWS_CACHES = {};         /* station -> {station, fetchedAt, periods, alerts, gridLabel} */
+var NWS_FETCHING = {};       /* station -> true while that point is in flight */
+function nwsFor(station) { return NWS_CACHES[station || HEADER_STATION] || null; }
+function nwsStation(nws) { return (nws && nws.station) || HEADER_STATION; }
+function nwsCity(nws) { var id = nwsStation(nws); return CITY[id] || id; }
 var NEWCTX = null;           /* last archive context for async fills */
 
 function nwsHourLabel(iso) {
@@ -2396,17 +2404,19 @@ function impactItems(periods) {
 }
 
 function timelineHTML(nws) {
-  var html = '<h2 id="sec-timeline">Next 24 hours — Roswell (KROW) area</h2>';
+  var stId = nwsStation(nws), stCity = nwsCity(nws);
+  var html = '<h2 id="sec-timeline">Next 24 hours — ' + esc(stCity) + ' (' + esc(stId) + ') area</h2>';
   html += '<div class="tlbox fadein">';
   if (!nws || !nws.periods || !nws.periods.length) {
     html += '<p class="note"><span class="srctag hole">HOLE</span><b>Timeline hole:</b> ' +
-      'the National Weather Service hourly forecast could not be read just now. ' +
+      'the National Weather Service hourly forecast for ' + esc(stCity) + ' (' + esc(stId) +
+      ') could not be read just now. ' +
       'Nothing is filled or carried over — the mesh read on this page is unaffected.</p></div>';
     return html;
   }
   var periods = nws.periods.slice(0, 24);
   html += '<div><span class="srctag nws">NWS</span>Hourly forecast from the National ' +
-    'Weather Service for the Roswell area' +
+    'Weather Service for the ' + esc(stCity) + ' area' +
     (nws.gridLabel ? ' (' + esc(nws.gridLabel) + ')' : '') +
     ', fetched <b>' + esc(fmtTime(new Date(nws.fetchedAt).toISOString())) + '</b>. ' +
     'This is their forecast, shown as published — not a WeatherBot forecast.</div>';
@@ -2474,7 +2484,7 @@ function timelineHTML(nws) {
   });
   html += '</div>';
   html += '<p class="note">Source: National Weather Service, api.weather.gov hourly ' +
-    'forecast for the Roswell (KROW) point. Icons are NWS condition icons. ' +
+    'forecast for the ' + esc(stCity) + ' (' + esc(stId) + ') point. Icons are NWS condition icons. ' +
     'Precipitation chance is shown only where NWS publishes a value; a blank is ' +
     'their blank, not a zero we invented.</p>';
   html += '</div>';
@@ -2549,23 +2559,24 @@ function discussionHTML(ctx, nws) {
       if (pp !== null && (!wet || pp > precipPct(wet))) wet = p;
       if (w !== null && (!gusty || w > parseWindMph(gusty.windSpeed))) gusty = p;
     });
-    html += '<li><span class="srctag nws">NWS</span>Next 12 hours for Roswell: ' +
+    html += '<li><span class="srctag nws">NWS</span>Next 12 hours for ' + esc(nwsCity(nws)) + ': ' +
       (ft.length ? Math.min.apply(null, ft) + '°F to ' + Math.max.apply(null, ft) + '°F' : 'temperature not published') +
       (wet && precipPct(wet) > 0 ? '; precipitation chance up to ' + precipPct(wet) +
         '% around ' + nwsDayHourLabel(wet.startTime) : '; no precipitation chance published above zero') +
       (gusty ? '; wind up to ' + esc(gusty.windSpeed) + ' ' + esc(gusty.windDirection || '') : '') +
       '. Fetched ' + esc(fmtTime(new Date(nws.fetchedAt).toISOString())) + '.</li>';
   } else {
-    html += '<li><span class="srctag hole">HOLE</span>NWS hourly forecast not read ' +
-      'just now — this discussion stands on the mesh alone until it lands.</li>';
+    html += '<li><span class="srctag hole">HOLE</span>NWS hourly forecast for ' +
+      esc(nwsCity(nws)) + ' not read just now — this discussion stands on the ' +
+      'mesh alone until it lands.</li>';
   }
   if (nws && nws.alerts) {
     html += '<li><span class="srctag nws">NWS</span>' +
       (nws.alerts.length
-        ? nws.alerts.length + ' active NWS alert(s) at the Roswell point: ' +
+        ? nws.alerts.length + ' active NWS alert(s) at the ' + esc(nwsCity(nws)) + ' point: ' +
           esc(nws.alerts.map(function (a) { return a.event || "Alert"; }).join("; ")) +
           ' — full text in the official alerts lane at the top of this page.'
-        : 'No active NWS alerts at the Roswell point.') + '</li>';
+        : 'No active NWS alerts at the ' + esc(nwsCity(nws)) + ' point.') + '</li>';
   }
   html += '</ul>';
   html += '<p class="note">This discussion describes; it does not warn. Official ' +
@@ -2592,10 +2603,10 @@ function disagreementHTML(ctx, nws) {
   var rows = ctx.rows;
   var live = rows.filter(function (r) { return r.stale !== "True"; });
   var home = null;
-  rows.forEach(function (r) { if (r.station_id === HOME_STATION) home = r; });
+  rows.forEach(function (r) { if (r.station_id === HEADER_STATION) home = r; });
   var homeT = home ? rawNum(home.temperature_f) : null;
   var homeStale = home ? home.stale === "True" : true;
-  /* 1. Observed vs NWS forecast, current hour, Roswell. */
+  /* 1. Observed vs NWS forecast, current hour, featured town. */
   if (nws && nws.periods && nws.periods.length && homeT !== null && !homeStale) {
     var now = Date.now(), cur = null;
     nws.periods.forEach(function (p) {
@@ -2610,7 +2621,7 @@ function disagreementHTML(ctx, nws) {
       var color = ad <= 3 ? "#5fd68a" : (ad <= 7 ? "#ffc93c" : "#ff5a5a");
       html += confBarHTML(
         '<span class="srctag">MESH</span>vs<span class="srctag nws">NWS</span>' +
-        'Roswell temperature now: observed ' + Math.round(homeT) + '°F, NWS forecast ' +
+        esc(nwsCity(nws)) + ' temperature now: observed ' + Math.round(homeT) + '°F, NWS forecast ' +
         cur.temperature + '°F for this hour — ' + word,
         1 - Math.min(ad, 15) / 15, color,
         'Difference ' + (diff >= 0 ? "+" : "−") + Math.abs(diff).toFixed(1) +
@@ -2621,8 +2632,8 @@ function disagreementHTML(ctx, nws) {
     html += '<div class="confrow"><div class="clabel"><span class="srctag hole">HOLE</span>' +
       'Observed-vs-NWS temperature check unavailable</div><div class="cnote">' +
       (homeStale || homeT === null
-        ? 'Roswell (KROW) has no live temperature this run — named hole, not filled.'
-        : 'NWS hourly forecast not read just now.') + '</div></div>';
+        ? esc(nwsCity(nws)) + ' (' + esc(nwsStation(nws)) + ') has no live temperature this run — named hole, not filled.'
+        : 'NWS hourly forecast for ' + esc(nwsCity(nws)) + ' not read just now.') + '</div></div>';
   }
   /* 2. Mesh-internal temperature spread. */
   var temps = live.map(function (r) { return rawNum(r.temperature_f); })
@@ -2676,7 +2687,7 @@ function disagreementHTML(ctx, nws) {
       html += confBarHTML(
         '<span class="srctag">MESH</span>vs<span class="srctag nws">NWS</span>' +
         'Wind now: mesh median ' + Math.round(med) + ' mph, NWS forecast ' +
-        esc(nws.periods[0].windSpeed) + ' for Roswell',
+        esc(nws.periods[0].windSpeed) + ' for ' + esc(nwsCity(nws)),
         1 - Math.min(wd, 20) / 20, wd <= 5 ? "#5fd68a" : (wd <= 10 ? "#ffc93c" : "#ff5a5a"),
         'Mesh median spans 19 stations across two states; the NWS number is one ' +
         'point. Difference ' + wd.toFixed(1) + ' mph shown at face value.');
@@ -2697,17 +2708,17 @@ function fillNewSections() {
   var d = document.getElementById("newsec-discussion");
   var t = document.getElementById("newsec-timeline");
   var c = document.getElementById("newsec-confidence");
-  try { if (d) d.innerHTML = discussionHTML(NEWCTX, NWS_CACHE); } catch (e) {
+  try { if (d) d.innerHTML = discussionHTML(NEWCTX, nwsFor()); } catch (e) {
     if (d) d.innerHTML = '<h2 id="sec-discussion">Discussion</h2><div class="discbox">' +
       '<p class="note"><b>Discussion hole:</b> ' + esc(e.message) +
       ' — the rest of this page is unaffected.</p></div>';
   }
-  try { if (t) t.innerHTML = timelineHTML(NWS_CACHE); } catch (e) {
+  try { if (t) t.innerHTML = timelineHTML(nwsFor()); } catch (e) {
     if (t) t.innerHTML = '<h2 id="sec-timeline">Next 24 hours</h2><div class="tlbox">' +
       '<p class="note"><b>Timeline hole:</b> ' + esc(e.message) +
       ' — the rest of this page is unaffected.</p></div>';
   }
-  try { if (c) c.innerHTML = disagreementHTML(NEWCTX, NWS_CACHE); } catch (e) {
+  try { if (c) c.innerHTML = disagreementHTML(NEWCTX, nwsFor()); } catch (e) {
     if (c) c.innerHTML = '<h2 id="sec-confidence">Agreement check</h2><div class="confbox">' +
       '<p class="note"><b>Agreement-check hole:</b> ' + esc(e.message) +
       ' — the rest of this page is unaffected.</p></div>';
@@ -2715,10 +2726,12 @@ function fillNewSections() {
 }
 
 function loadNWS() {
-  if (NWS_FETCHING) return;
-  if (NWS_CACHE && Date.now() - NWS_CACHE.fetchedAt < 30 * 60000) return;
-  NWS_FETCHING = true;
-  var pt = COORD[HOME_STATION] || [33.3016, -104.5306];
+  var station = HEADER_STATION;
+  if (NWS_FETCHING[station]) return;
+  var cached = NWS_CACHES[station];
+  if (cached && Date.now() - cached.fetchedAt < 30 * 60000) return;
+  NWS_FETCHING[station] = true;
+  var pt = COORD[station] || [33.3016, -104.5306];
   var headers = { "Accept": "application/geo+json" };
   fetch("https://api.weather.gov/points/" + pt[0] + "," + pt[1], { headers: headers })
     .then(function (r) { if (!r.ok) throw new Error("points " + r.status); return r.json(); })
@@ -2743,13 +2756,13 @@ function loadNWS() {
               if (aj && aj.features) {
                 alerts = aj.features.map(function (f) { return f.properties || {}; });
               }
-              NWS_CACHE = { fetchedAt: Date.now(), periods: periods,
-                            alerts: alerts, gridLabel: gridLabel };
+              NWS_CACHES[station] = { station: station, fetchedAt: Date.now(),
+                periods: periods, alerts: alerts, gridLabel: gridLabel };
             });
         });
     })
-    .catch(function () { /* keep any older cache; sections name the hole */ })
-    .then(function () { NWS_FETCHING = false; fillNewSections(); });
+    .catch(function () { /* keep any older cache for this point; sections name the hole */ })
+    .then(function () { NWS_FETCHING[station] = false; fillNewSections(); });
 }
 
 /* Navigation index: anchor ids are assigned to existing sections at
